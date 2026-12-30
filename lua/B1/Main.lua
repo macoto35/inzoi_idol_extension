@@ -6,6 +6,8 @@ local M = {}
 local lastRequest
 local lastSale
 local requests = {
+    community = 'ZoiPop.Community',
+    communitycache = 'ZoiPop.Community',
     gifts = 'ZoiPop.OpenFanGifts',
     vacancy = 'ZoiPop.CheckVacancy',
     recruit = 'ZoiPop.OpenRecruit',

@@ -40,6 +40,39 @@ function M.on_end(self, owner)
     bound[id] = bound[id] > 1 and bound[id] - 1 or nil
 end
 
+-- Only used if entity.reflect omits MyFeeds.
+local function quoteJSON(value)
+    local escaped = tostring(value or ''):gsub('[%c"\\]', function(c)
+        return string.format('\\u%04x', string.byte(c))
+    end)
+    return '"' .. escaped .. '"'
+end
+
+local function communityFeeds(owner, id)
+    local ok, feeds = pcall(function()
+        local fame = owner:GetComponent(inzoi.EB2ComponentType.Fame)
+        return fame:GetMyFeeds()
+    end)
+    -- Some builds expose only the base FB2Component through GetComponent.
+    if not ok or not feeds then feeds = inzoi.getB2Manager('FB2SNSManager'):GetFeedList() end
+    local rows = {}
+    for _, feed in ipairs(feeds) do
+        if feed.EntityId.Value == id and feed.Id > 0 then
+            local tags = {}
+            for _, tag in ipairs(feed.HashTagTextIds or {}) do tags[#tags + 1] = quoteJSON(tag) end
+            local data = string.format(
+                '{"id":"%s","createdTicks":"%s","body":%s,"feedId":%s,"photoId":%s,"likeCount":%s,"hashTagTextIds":[%s]}',
+                feed.Id, feed.CreatedTicks, quoteJSON(feed.Body), quoteJSON(feed.FeedId),
+                quoteJSON(feed.PhotoId), feed.LikeCount, table.concat(tags, ','))
+            rows[#rows + 1] = { ticks = feed.CreatedTicks, data = data }
+        end
+    end
+    table.sort(rows, function(a, b) return a.ticks > b.ticks end)
+    local output = {}
+    for i = 1, math.min(#rows, 17) do output[i] = rows[i].data end
+    return '[' .. table.concat(output, ',') .. ']'
+end
+
 ---@param actor FB1EntityId
 local function hasVacancy(actor)
     local context = inzoi.FB2ScriptContext(actor, inzoi.EB1ScriptReason.Career)
@@ -246,7 +279,20 @@ function M.on_lua_message(self, kind, token, content)
     if type(token) ~= 'string' then return end
     local action, id, stamp = token:match('^(%a+)_(%d+)_(%d+)$')
     local target, recipients, price
-    if kind == 'ZoiPop.GoodsSale' and token:match('^sale_%d+_%d+_probe$') then
+    if kind == 'ZoiPop.Community' and (action == 'community' or action == 'communitycache') then
+        id = tonumber(id)
+        if id ~= self.zoiId or not inzoi.entity.is_possessed(id) or token == lastToken then return end
+        lastToken = token
+        local ok, result = pcall(communityFeeds, self.owner, id)
+        if not ok then print('[ZoiPop] Community read failed: ' .. tostring(result)) end
+        local value = token .. '_' .. (ok and result or 'failed')
+        if action == 'communitycache' then
+            inzoi.message.send_to_client(id, 'ZoiPop.CommunityReply', value)
+        else
+            inzoi.message.send_to_client(id, 'zoipop_reply', '{"value":' .. quoteJSON(value) .. '}')
+        end
+        return
+    elseif kind == 'ZoiPop.GoodsSale' and token:match('^sale_%d+_%d+_probe$') then
         id, stamp = token:match('^sale_(%d+)_(%d+)_probe$')
         action = 'probe'
     elseif kind == 'ZoiPop.GoodsSale' then
