@@ -274,27 +274,38 @@ window.createZoiPopSales = function (api, onChange) {
         store.dailySales[day] = total;
     }
 
-    function reportSales(store) {
+    var retryReportAt = 0;
+    async function reportSales(store) {
         if (!store.dailySales) return;
         var count = 0;
         var amount = 0;
         var today = Math.floor(now / 1440);
+        // Fold missed days into the next 16:00 report to keep one alert per day.
         if (now % 1440 < hours[hours.length - 1] * 60 || store.lastReportDay === today) return;
-        // Include late confirmations in the next report without blocking other teams.
-        var current = true;
-        Object.keys(store.dailySales).forEach(function (day) {
-            if (+day > today) return;
-            if (+day !== today) current = false;
+        var days = Object.keys(store.dailySales).filter(function (day) { return +day <= today; });
+        days.forEach(function (day) {
             count += store.dailySales[day].count;
             amount += store.dailySales[day].amount;
-            delete store.dailySales[day];
         });
         if (!count) return;
+        var summary = '총 ' + count + '개 판매  +M\u0336 ' + amount;
+        store.latestReport = summary;
+        if (Date.now() < retryReportAt) return;
+        var title = days.length === 1 && +days[0] === today ? '오늘의 굿즈 판매 정산' : '굿즈 판매 정산';
+        try {
+            var result = await api.cli('toast.show', {
+                message: title + ' · ' + summary, lifetime: 8, immediate: true
+            });
+            if (result === false) throw new Error('toast.show 실패');
+        } catch (error) {
+            if (store !== wf.state.goods) return;
+            retryReportAt = Date.now() + 15000;
+            console.warn('[ZoiPop] 판매 정산 알림 실패', error);
+            return;
+        }
+        if (store !== wf.state.goods) return;
+        days.forEach(function (day) { delete store.dailySales[day]; });
         store.lastReportDay = today;
-        api.cli('toast.show', {
-            message: (current ? '오늘의 굿즈 판매 정산' : '굿즈 판매 정산') + ' · 총 ' + count + '개 판매  +M\u0336 ' + amount,
-            lifetime: 5
-        }).catch(function (e) { console.warn('[ZoiPop] 판매 정산 알림 실패', e); });
     }
 
     async function settle(store, item, ids, slot) {
@@ -385,7 +396,7 @@ window.createZoiPopSales = function (api, onChange) {
                     else if (!await settle(store, item, ids, slot)) break;
                 }
             }
-            if (store === state()) reportSales(store);
+            if (store === state()) await reportSales(store);
             previousError = '';
         } catch (error) {
             if (previousError !== String(error)) console.warn('[ZoiPop] 판매 처리 실패', error);
@@ -415,6 +426,7 @@ window.createZoiPopSales = function (api, onChange) {
     return {
         reset: function () {
             now = 0;
+            retryReportAt = 0;
             latestRosters = {};
             registeredBuffs = {};
         },
