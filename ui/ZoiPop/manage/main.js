@@ -38,6 +38,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         cli: cli,
         idValue: idValue,
         teamEntries: teamEntries,
+        teamStats: profile.teamStats,
         getTeam: getTeam,
         getPossessedEntityId: getPossessedEntityId,
         readTeamInfo: readTeamInfo,

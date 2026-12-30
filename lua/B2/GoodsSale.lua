@@ -1,7 +1,7 @@
 local M = {}
 
 -- Resolve everyone before crediting any household. Keep the member order for remainders.
-function M.settle(actor, price, recipients)
+function M.settle(_, price, recipients)
     -- The sale total is fixed at registration, even if members later leave.
     assert(price >= 1 and price <= 250, 'Invalid goods price')
     local entities = inzoi.getB2Manager('FB2EntityManager')
@@ -39,17 +39,8 @@ function M.settle(actor, price, recipients)
         end
     end
 
-    -- A notification failure must never invalidate or repeat a completed payment.
-    if not seen[actor.Value] then return 'toast' end
-    local sent = pcall(function()
-        local context = inzoi.FB2ScriptContext(actor, inzoi.EB1ScriptReason.Interaction)
-        local command = inzoi.FB1Execute()
-        command.BaseObject = inzoi.EB1BaseObject.Self
-        command.Command = inzoi.EB1ExecuteType.CustomMobileMessage
-        command.S1 = 'Sell_PocketMarket_Complete'
-        inzoi.FB2Script_System.Execute_CustomMobileMessage(context, command)
-    end)
-    return sent and 'sent' or 'toast'
+    -- The UI reports confirmed sales together after the final daily slot.
+    return 'sent'
 end
 
 return M

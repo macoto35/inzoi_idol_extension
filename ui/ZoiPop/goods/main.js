@@ -7,6 +7,7 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
     var sales = window.createZoiPopSales(api, updateRows);
     var rules = sales.categories;
     var rows = [];
+    var report;
     var draft = null;
 
     main.innerHTML = `
@@ -146,6 +147,11 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
 
     function updateRows() {
         if (editing || !api.activeTeam) return;
+        if (report) {
+            var summary = wf.state.goods && wf.state.goods.latestReport;
+            report.textContent = summary ? '최근 정산 (전체 팀) · ' + summary : '';
+            report.style.display = summary ? '' : 'none';
+        }
         rows.forEach(function (row) {
             row.sold.textContent = '판매 ' + row.item.sold + '개';
             var state = sales.status(row.item, api.activeTeam);
@@ -162,6 +168,8 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
         var items = sales.items(team);
         var full = items.length >= sales.maxItems;
         node(list, 'div', 'goods-heading', '등록한 굿즈  ' + items.length + ' / ' + sales.maxItems);
+        report = node(list, 'div', 'goods-card');
+        report.style.display = 'none';
         if (!items.length) node(list, 'div', 'goods-card goods-empty',
             team ? '아직 등록한 굿즈가 없습니다.' : '아이돌 팀에 소속되어야 등록할 수 있습니다.');
         items.forEach(function (item) {
