@@ -169,6 +169,37 @@ main {
   overflow-y: auto;
 }
 
+main,
+.goods-scroll {
+  scrollbar-width: none;
+}
+
+main::-webkit-scrollbar,
+.goods-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.page-scrollbar {
+  display: none;
+  position: absolute;
+  right: 2px;
+  width: 7px;
+  border-radius: 4px;
+  background: rgba(75, 58, 130, .13);
+}
+
+.page-thumb {
+  position: absolute;
+  width: 100%;
+  border-radius: 4px;
+  background: #b8b7b7;
+  cursor: pointer;
+}
+
+.page-thumb:hover {
+  background: #7e7b7d;
+}
+
 /* 프로필 */
 .profile {
   margin: 10px 11px 8px 11px;

@@ -33,6 +33,7 @@
             <main id="fan-manage-page" style="display:none"></main>
             <main id="goods-page" style="display:none"></main>
             <main id="community-page" style="display:none" aria-label="팬 커뮤"></main>
+            <div class="page-scrollbar" aria-hidden="true"><div class="page-thumb"></div></div>
             <nav class="bottom-nav" aria-label="메뉴">
                 <div class="nav-slot nav-idol">
                     <button type="button" class="nav-item" aria-label="아이돌 관리" aria-controls="idol-manage-page" aria-current="page">
@@ -241,6 +242,72 @@
     var goods = window.mountZoiPopGoods(content.querySelector('#goods-page'), manage.api, resumeSwitch);
     var community = window.mountZoiPopCommunity(content.querySelector('#community-page'), manage.api);
     var pages = { 'idol-manage-page': manage, 'fan-manage-page': fan, 'goods-page': goods, 'community-page': community };
+    mountPageScrollbar();
+
+    function mountPageScrollbar() {
+        var track = content.querySelector('.page-scrollbar');
+        var thumb = track.querySelector('.page-thumb');
+        var areas = content.querySelectorAll('#idol-manage-page, #fan-manage-page, #community-page, .goods-scroll');
+        var area, travel, range, drag;
+        var lastLayout = '';
+
+        function update() {
+            if (document.hidden) return;
+            area = null;
+            for (var i = 0; i < areas.length; i++) {
+                if (areas[i].clientHeight && areas[i].scrollHeight > areas[i].clientHeight) {
+                    area = areas[i];
+                    break;
+                }
+            }
+            if (!area) {
+                if (lastLayout) track.style.display = 'none';
+                lastLayout = '';
+                drag = null;
+                return;
+            }
+            var height = area.clientHeight;
+            var top = area.getBoundingClientRect().top - content.getBoundingClientRect().top;
+            var layout = [top, height, area.scrollHeight, area.scrollTop].join('/');
+            if (layout === lastLayout) return;
+            lastLayout = layout;
+            var size = Math.min(height, Math.max(24, height * height / area.scrollHeight));
+            range = area.scrollHeight - height;
+            travel = height - size;
+            track.style.display = 'block';
+            track.style.top = top + 'px';
+            track.style.height = height + 'px';
+            thumb.style.height = size + 'px';
+            thumb.style.top = (travel * area.scrollTop / range) + 'px';
+        }
+
+        track.addEventListener('wheel', function (event) {
+            if (area) area.scrollTop += event.deltaY;
+            update();
+        });
+        track.addEventListener('mousedown', function (event) {
+            if (!area || !travel || event.button !== 0) return;
+            event.preventDefault();
+            if (event.target !== thumb) {
+                area.scrollTop += event.clientY < thumb.getBoundingClientRect().top ? -area.clientHeight : area.clientHeight;
+                update();
+                return;
+            }
+            drag = { area: area, y: event.clientY, top: area.scrollTop };
+        });
+        document.addEventListener('mousemove', function (event) {
+            if (!drag || drag.area !== area || !travel) return;
+            area.scrollTop = drag.top + (event.clientY - drag.y) * range / travel;
+            update();
+        });
+        function release() { drag = null; }
+        document.addEventListener('mouseup', release);
+        window.addEventListener('blur', release);
+        areas.forEach(function (element) { element.addEventListener('scroll', update); });
+        // 비동기 목록 갱신과 굿즈 폼 전환은 scroll 이벤트 없이도 높이가 바뀐다.
+        window.setInterval(update, 200);
+        update();
+    }
     var tabs = content.querySelectorAll('.nav-item[aria-controls]');
     var active = manage;
     var pendingZoi = null;
