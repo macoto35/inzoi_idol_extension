@@ -9,6 +9,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
     var opening = false;
     var activeTeam = null;
     var pendingReply = null;
+    var pendingSale = null;
     var replyEvents = false;
 
     var sections = window.ZoiPopManageSections;
@@ -279,21 +280,27 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
     function receiveReply(data) {
         var reply = messageContent(data);
         var value = reply && reply.value;
-        if (pendingReply && typeof value === 'string' && value.indexOf(pendingReply.prefix) === 0) {
-            pendingReply.resolve(value);
+        if (typeof value !== 'string') return;
+        var pending = value.indexOf('sale_') === 0 ? pendingSale : pendingReply;
+        if (pending && value.indexOf(pending.prefix) === 0) {
+            pending.resolve(value);
         }
     }
 
     async function sendRequest(token, timeout) {
-        // The B1 bridge has one shared request slot. Register before writing it.
-        if (pendingReply) throw new Error('이전 요청이 처리 중입니다.');
+        // Background payouts have a separate mailbox from foreground phone actions.
+        var sale = token.indexOf('sale_') === 0;
+        if (sale ? pendingSale : pendingReply) throw new Error('이전 요청이 처리 중입니다.');
         var timer;
+        var pending;
         var result = new Promise(function (resolve) {
-            pendingReply = { prefix: token + '_', resolve: resolve };
+            pending = { prefix: token + '_', resolve: resolve };
         });
+        if (sale) pendingSale = pending;
+        else pendingReply = pending;
         try {
-            await windowConfig('request', token);
-            timer = setTimeout(pendingReply.resolve, timeout);
+            await windowConfig(sale ? 'sale' : 'request', token);
+            timer = setTimeout(pending.resolve, timeout);
             if (!replyEvents) {
                 // Allow the B1 bridge one cycle before checking the saved reply.
                 await delay(900);
@@ -304,18 +311,19 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
             return value === undefined ? await savedReply(token) : value;
         } finally {
             clearTimeout(timer);
-            pendingReply = null;
+            if (sale) pendingSale = null;
+            else pendingReply = null;
         }
     }
 
     async function savedReply(token) {
         try {
-            var reply = await windowConfig('reply');
+            var reply = await windowConfig(token.indexOf('sale_') === 0 ? 'saleReply' : 'reply');
             if (reply && typeof reply.value === 'string' && reply.value.indexOf(token + '_') === 0) {
                 return reply.value;
             }
         } catch (error) {
-            if (!/key not found:\s*\[ZoiPop\]\s*reply/i.test(errorText(error))) throw error;
+            if (!/key not found:\s*\[ZoiPop\]\s*(sale)?reply/i.test(errorText(error))) throw error;
         }
         return null;
     }
@@ -356,6 +364,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
                     applied = await options.verify(action, team, actor.entityId);
                 }
                 if (applied) {
+                    if (action === 'disband' && api.onTeamDisbanded) api.onTeamDisbanded(team);
                     activeTeam = null;
                     currentId = null;
                     showNotice(section, title + ' 처리가 완료되었습니다.', '');

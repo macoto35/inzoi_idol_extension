@@ -352,6 +352,7 @@
         inzoi.saveState.onLoad(function (json) {
             try {
                 var saved = JSON.parse(json);
+                Object.keys(_appState).forEach(function (key) { delete _appState[key]; });
                 for (var k in saved) {
                     if (saved.hasOwnProperty(k)) {
                         _appState[k] = saved[k];
