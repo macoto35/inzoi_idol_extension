@@ -1,0 +1,32 @@
+.loading-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 30;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(9, 7, 18, .72);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  pointer-events: auto;
+}
+
+.loading-spinner {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 12px;
+  border: 4px solid rgba(255, 255, 255, .24);
+  border-top-color: #dfceff;
+  border-radius: 50%;
+  animation: zoipop-spin .8s linear infinite;
+}
+
+@keyframes zoipop-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}

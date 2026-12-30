@@ -1,0 +1,21 @@
+{
+	"name": "ZoiPop",
+	"entry": "index.html",
+	"display":
+	{
+		"width": 1920,
+		"height": 1080,
+		"transparent": true,
+		"input_policy": "overlay"
+	},
+	"user_hideable": false,
+	"triggers": [
+		{
+			"id": "zoipop",
+			"type": "mobileapp",
+			"title": "Zoipop",
+			"icon": "icon.png",
+			"action": "show"
+		}
+	]
+}

@@ -1,0 +1,62 @@
+/* 확인 대화상자 */
+.confirm-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+  align-items: flex-end;
+  padding: 0 14px 16px;
+  z-index: 20;
+  justify-content: center;
+  background: rgba(9, 7, 18, .68);
+}
+
+.confirm-card {
+  width: 100%;
+  min-width: 0;
+  color: #ffffff;
+  padding: 16px;
+  border-radius: 16px;
+  background: #838386;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 700;
+}
+
+.confirm-actions {
+  display: flex;
+  margin-top: 10px;
+}
+
+#confirm-yes {
+  margin-right: 8px;
+  background: #65d17e;
+}
+
+#confirm-no {
+  background: #d16582;
+}
+
+#confirm-yes.is-hovered {
+  background: #31a44b;
+}
+
+#confirm-no.is-hovered {
+  background: #a43150;
+}
+
+.confirm-button {
+  width: 80px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  color: #ffffff;
+  background: #90abfb;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}

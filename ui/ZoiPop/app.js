@@ -1,0 +1,304 @@
+(function () {
+    'use strict';
+
+    var content = wf.content;
+    var setLoading = window.mountZoiPopLoading(content);
+
+    var activeIconSuffix = '-on.png?v=a9fce7';
+
+    content.innerHTML = `
+        <div class="zoipop-app">
+            <div class="topline">
+                <img class="zoipop-logo" src="resources/zoipop-logo.png?v=5428fbd5" alt="ZoiPop">
+                <button class="back-button" id="phone-back" type="button" aria-label="back button">‹</button>
+            </div>
+            <section class="profile">
+                <div class="avatar" id="avatar">
+                    <img src="resources/avatar-default.png" alt="">
+                </div>
+                <div class="person">
+                    <div class="person-name" id="zoi-name">불러오는 중...</div>
+                    <div class="person-stats" id="zoi-stats">명성: —, 평판: —</div>
+                    <div class="team-row">
+                        <div class="team-labels">
+                            <div class="team-caption">활동 팀</div>
+                            <div class="team-name" id="team-name">팀 정보를 확인하고 있습니다</div>
+                        </div>
+                        <button class="refresh" id="refresh" type="button" aria-label="refresh">↻</button>
+                    </div>
+                    <div class="notice" id="profile-notice" role="status" aria-live="polite"></div>
+                </div>
+            </section>
+            <main id="idol-manage-page"></main>
+            <main id="fan-manage-page" style="display:none"></main>
+            <nav class="bottom-nav" aria-label="메뉴">
+                <div class="nav-slot nav-idol">
+                    <button type="button" class="nav-item" aria-label="아이돌 관리" aria-controls="idol-manage-page" aria-current="page">
+                        <img class="nav-icon" src="resources/nav-idol${activeIconSuffix}" alt="">
+                    </button>
+                    <div class="nav-tooltip" aria-hidden="true">아이돌 관리</div>
+                </div>
+                <div class="nav-slot nav-fans">
+                    <button type="button" class="nav-item" aria-label="팬 관리" aria-controls="fan-manage-page">
+                        <img class="nav-icon" src="resources/nav-fans-off.png" alt="">
+                    </button>
+                    <div class="nav-tooltip" aria-hidden="true">팬 관리</div>
+                </div>
+                <div class="nav-slot nav-goods">
+                    <button type="button" class="nav-item" aria-label="굿즈" disabled>
+                        <img class="nav-icon" src="resources/nav-goods-off.png" alt="">
+                    </button>
+                    <div class="nav-tooltip" aria-hidden="true">굿즈</div>
+                </div>
+                <div class="nav-slot nav-community">
+                    <button type="button" class="nav-item" aria-label="팬 커뮤" disabled>
+                        <img class="nav-icon" src="resources/nav-community-off.png" alt="">
+                    </button>
+                    <div class="nav-tooltip" aria-hidden="true">팬 커뮤</div>
+                </div>
+            </nav>
+        </div>
+    `;
+
+    content.querySelectorAll('.nav-slot').forEach(function (slot) {
+        var button = slot.querySelector('.nav-item');
+        var icon = slot.querySelector('.nav-icon');
+        icon.addEventListener('error', function () {
+            var src = icon.getAttribute('src');
+            if (src.indexOf('?') !== -1) icon.setAttribute('src', src.split('?')[0]);
+        });
+        var tooltip = slot.querySelector('.nav-tooltip');
+        function showTooltip() { tooltip.style.display = 'block'; }
+        function hideTooltip() { tooltip.style.display = 'none'; }
+        slot.addEventListener('mouseenter', showTooltip);
+        slot.addEventListener('mouseleave', hideTooltip);
+        button.addEventListener('focus', showTooltip);
+        button.addEventListener('blur', hideTooltip);
+        window.addEventListener('blur', hideTooltip);
+    });
+
+    var hoveredButton = null;
+    function updateButtonHover(event) {
+        var target = event && event.target;
+        var next = target && target.classList && !target.disabled &&
+            (target.classList.contains('concert-button') ||
+             target.classList.contains('confirm-button')) ? target : null;
+        if (next === hoveredButton) return;
+        if (hoveredButton) hoveredButton.classList.remove('is-hovered');
+        hoveredButton = next;
+        if (next) next.classList.add('is-hovered');
+    }
+
+    content.addEventListener('mouseover', updateButtonHover);
+    content.addEventListener('mousemove', updateButtonHover);
+    content.addEventListener('mouseleave', function () { updateButtonHover(null); });
+    window.addEventListener('blur', function () { updateButtonHover(null); });
+
+    function mountProfile() {
+        var nameEl = content.querySelector('#zoi-name');
+        var statsEl = content.querySelector('#zoi-stats');
+        var teamEl = content.querySelector('#team-name');
+        var button = content.querySelector('#refresh');
+
+        function getTeamDisplayName(team) {
+            var data = team.teamName || team.TeamName || {};
+            var customName = String(data.customName || data.CustomName || '').trim();
+            return customName || '팀 이름 미설정';
+        }
+
+        var policies;
+        function loadPolicies(api) {
+            if (!policies) {
+                policies = Promise.all(['Fame', 'Career'].map(function (alias) {
+                    return api.cli('data.asset_get', { alias: alias }).catch(function (error) {
+                        console.warn('[ZoiPop] 등급 기준 조회 실패', alias, error);
+                        return {};
+                    });
+                }));
+            }
+            return policies;
+        }
+
+        function stageRank(records) {
+            var last = records && records[records.length - 1];
+            if (!last) return '';
+            var grade = last.grade === undefined ? last.Grade : last.grade;
+            var ranks = ['', 'F', 'C', 'B', 'A', 'S'];
+            var rank = ranks[grade] || String(grade).split('::').pop();
+            return ranks.indexOf(rank) > 0 ? rank + '랭크' : '';
+        }
+
+        var statsRequest = 0;
+        async function loadStats(entityId, team, api) {
+            var request = ++statsRequest;
+            statsEl.textContent = '명성: —, 평판: —';
+            if (!entityId) return;
+            var ids = team.supported ? team.ids : [entityId];
+            var components = ids.map(function (id) {
+                return api.cli('entity.reflect', { entity_id: id, component: 'FB2FameComponent' })
+                    .catch(function (error) {
+                        console.warn('[ZoiPop] 명성 조회 실패', id, error);
+                        return null;
+                    });
+            });
+            var assets = await loadPolicies(api);
+            var members = await Promise.all(components);
+            if (request !== statsRequest) return;
+            var fame = assets[0] || {};
+            var career = assets[1] || {};
+            // ModKit defaults for builds where data.asset_get is unavailable.
+            var starts = fame.fameLevelPolicies ? fame.fameLevelPolicies.map(function (row) {
+                return row.startFamePoint;
+            }) : [0, 60, 200, 300, 1000, 1300];
+            var levels = members.map(function (member) {
+                if (!member) return null;
+                var points = member.famePoint === undefined ? member.FamePoint : member.famePoint;
+                if (!Number.isFinite(points)) return null;
+                var level = 0;
+                while (level + 1 < starts.length && points >= starts[level + 1]) level++;
+                var progress = level + 1 < starts.length
+                    ? (points - starts[level]) / (starts[level + 1] - starts[level]) : 0;
+                return { level: level, score: (level + progress).toFixed(1) };
+            });
+            var index = ids.indexOf(entityId);
+            var actor = members[index] || {};
+            var rep = actor.reputationPoint === undefined ? actor.ReputationPoint : actor.reputationPoint;
+            var standing = '—';
+            if (Number.isFinite(rep)) {
+                var ratios = fame.reputationMagnitudePolicies;
+                var ratio = Math.fround(Math.abs(rep) / (fame.maxReputationPoint || 180));
+                var magnitude = ratio >= (ratios ? ratios[2].minMagnitudeRatio : 0.6) ? 2
+                    : ratio >= (ratios ? ratios[1].minMagnitudeRatio : 0.2) ? 1 : 0;
+                standing = ['악명', '악평', '무난함', '호평', '선망'][2 + Math.sign(rep) * magnitude];
+            }
+            statsEl.textContent = '명성: ' + (levels[index] ? levels[index].score : '—') + ', 평판: ' + standing;
+            if (!team.supported) return;
+            var labels = [];
+            if (levels.length && levels.every(Boolean)) {
+                var average = levels.reduce(function (sum, item) { return sum + item.level; }, 0) / levels.length;
+                labels.push(average >= (career.idolTeamTierFirstThreshold || 4) ? '1군'
+                    : average >= (career.idolTeamTierSecondThreshold || 2) ? '2군' : '3군');
+            }
+            var rank = stageRank(team.performanceRecords);
+            if (rank) labels.push(rank);
+            teamEl.textContent = team.teamName + (labels.length ? ' (' + labels.join(' ') + ')' : '');
+        }
+
+        function renderCharacter(character, teamName, isLeader) {
+            var displayName = String(character && character.name || '').trim();
+            if (!displayName) displayName = '현재 선택된 조이';
+            nameEl.textContent = displayName + (isLeader ? ' (리더)' : '');
+            teamEl.textContent = teamName;
+            return displayName;
+        }
+
+        return { button: button, render: renderCharacter, loadStats: loadStats, teamName: getTeamDisplayName };
+    }
+
+    var root = wf.root;
+    var closeTimer;
+
+    function openPhoneApp() {
+        clearTimeout(closeTimer);
+        root.classList.remove('phone-closing');
+        root.classList.add('phone-opening');
+        active.refresh();
+    }
+
+    function closePhoneApp() {
+        if (root.classList.contains('phone-closing')) return;
+        root.classList.remove('phone-opening');
+        root.classList.add('phone-closing');
+        // Cohtml에서 animationend가 누락돼도 홈으로 복귀한다.
+        closeTimer = setTimeout(finishClose, 220);
+    }
+
+    function finishClose() {
+        if (!root.classList.contains('phone-closing')) return;
+        clearTimeout(closeTimer);
+        engine.call('_uimod_request', JSON.stringify({ type: 'view', action: 'hide', promiseId: 0 }));
+    }
+
+    root.addEventListener('animationend', function (event) {
+        if (event.target !== root) return;
+        if (event.animationName === 'phone-open') root.classList.remove('phone-opening');
+        if (event.animationName === 'phone-close') finishClose();
+    });
+
+    var confirmation = window.mountZoiPopConfirmMessage(content.querySelector('.zoipop-app'));
+    var profile = mountProfile();
+    var backButton = document.getElementById('phone-back');
+    var manage = window.mountZoiPopManage(content.querySelector('#idol-manage-page'), profile,
+        setLoading, onPossessed, resumeSwitch, confirmation, closePhoneApp);
+    backButton.addEventListener('click', function () {
+        if (!confirmation.isOpen) manage.back();
+    });
+    var fan = window.mountZoiPopFan(content.querySelector('#fan-manage-page'), manage.api);
+    var tabs = content.querySelectorAll('.nav-item[aria-controls]');
+    var active = manage;
+    var pendingZoi = null;
+    var switchTimer;
+    var switchVersion = 0;
+
+    function onPossessed(entityId) {
+        switchVersion++;
+        pendingZoi = entityId > 0 ? entityId : 0;
+        resumeSwitch();
+    }
+
+    function resumeSwitch() {
+        if (pendingZoi === null) return;
+        clearTimeout(switchTimer);
+        switchTimer = setTimeout(applySwitch, 100);
+    }
+
+    async function applySwitch() {
+        if (pendingZoi === null || document.hidden || manage.refreshingOrActing || fan.busy) return;
+        var version = switchVersion;
+        var id = pendingZoi;
+        if (!id) {
+            try {
+                id = await manage.api.getPossessedEntityId();
+            } catch (error) {
+                if (version === switchVersion) pendingZoi = null;
+                return;
+            }
+        }
+        if (version !== switchVersion || manage.refreshingOrActing || fan.busy) return;
+        pendingZoi = null;
+        if (id !== manage.displayedId) active.refresh(id);
+    }
+
+    // Also handle clients without the Lua event bridge when the user returns to the app.
+    function checkSelection() {
+        if (document.hidden) return;
+        if (pendingZoi === null) onPossessed(0);
+        else resumeSwitch();
+    }
+    window.addEventListener('focus', checkSelection);
+    document.addEventListener('visibilitychange', checkSelection);
+    document.getElementById('app-root').addEventListener('mouseenter', checkSelection);
+
+    profile.button.addEventListener('click', function () { active.refresh(); });
+    tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+            if (manage.busy || fan.busy || tab.getAttribute('aria-current') === 'page') return;
+            tabs.forEach(function (item) {
+                var selected = tab === item;
+                item.setAttribute('aria-current', selected ? 'page' : 'false');
+                var icon = item.querySelector('.nav-icon');
+                var base = icon.getAttribute('src').split('?')[0].replace(/-(?:on|off)\.png$/, '');
+                icon.setAttribute('src', base + (selected ? activeIconSuffix : '-off.png'));
+                content.querySelector('#' + item.getAttribute('aria-controls')).style.display = selected ? '' : 'none';
+            });
+            active = tab.getAttribute('aria-controls') === 'fan-manage-page' ? fan : manage;
+            active.refresh();
+        });
+    });
+
+    if (window.inzoi && inzoi.trigger && typeof inzoi.trigger.onActivated === 'function') {
+        inzoi.trigger.onActivated(openPhoneApp);
+    } else {
+        openPhoneApp();
+    }
+})();

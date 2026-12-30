@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="lightstick-title">
+  <title id="lightstick-title">ZoiPop 하트 응원봉</title>
+  <defs>
+    <linearGradient id="zp-shell" x2="0" y2="1">
+      <stop stop-color="#975ae0"/>
+      <stop offset="1" stop-color="#54218f"/>
+    </linearGradient>
+    <linearGradient id="zp-glass" x2=".26" y2="1">
+      <stop stop-color="#bc8aff"/>
+      <stop offset=".54" stop-color="#edabff"/>
+      <stop offset="1" stop-color="#ff99cf"/>
+    </linearGradient>
+    <linearGradient id="zp-ribbon" x2="0" y2="1">
+      <stop stop-color="#ffb2df"/>
+      <stop offset=".55" stop-color="#ff73b6"/>
+      <stop offset="1" stop-color="#ff438f"/>
+    </linearGradient>
+    <linearGradient id="zp-grip">
+      <stop stop-color="#e0d2ff"/>
+      <stop offset=".28" stop-color="#fff"/>
+      <stop offset=".65" stop-color="#fffbff"/>
+      <stop offset="1" stop-color="#d1b7fa"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-20 128 128)" stroke-linejoin="round" stroke-linecap="round">
+    <g stroke="#fff" stroke-width="13" fill="#fff">
+      <path d="M128 130C101 117 53 87 53 53C53 15 99 3 128 32C157 3 203 15 203 53C203 87 155 117 128 130Z"/>
+      <path d="M128 136L78 124 68 149 87 156 65 187 83 184 87 200 128 151 169 200 173 184 191 187 169 156 188 149 178 124Z"/>
+      <path d="M100 118H156V139H149L145 226Q145 239 128 239T111 226L107 139H100Z"/>
+    </g>
+    <g fill="url(#zp-ribbon)" stroke="#dc287c" stroke-width="4">
+      <path d="M114 136Q89 151 65 187L83 184 87 200Q110 179 124 150Z"/>
+      <path d="M142 136Q167 151 191 187L173 184 169 200Q146 179 132 150Z"/>
+      <path d="M128 141Q78 111 74 130L68 149Q66 167 128 148Q190 167 188 149L182 130Q178 111 128 141Z"/>
+    </g>
+    <path d="M82 143L113 145 80 151ZM174 143L143 145 176 151Z" fill="#e73486"/>
+    <path d="M128 130C101 117 53 87 53 53C53 15 99 3 128 32C157 3 203 15 203 53C203 87 155 117 128 130Z" fill="#fff" stroke="url(#zp-shell)" stroke-width="6"/>
+    <path d="M128 121C99 106 61 81 61 53C61 21 101 14 122 38Q128 45 134 38C155 14 195 21 195 53C195 81 157 106 128 121Z" fill="url(#zp-glass)"/>
+    <path d="M72 72Q122 102 187 47Q184 81 128 113Q92 96 72 72Z" fill="#fff" opacity=".23"/>
+    <path d="M72 49Q77 32 93 34M157 34Q170 30 179 41" fill="none" stroke="#fff" stroke-width="7" opacity=".75"/>
+    <circle cx="73" cy="61" r="3.5" fill="#fff" opacity=".82"/>
+    <path d="M123 46Q128 36 133 46L139 56 151 58Q161 60 154 68L145 77 147 89Q149 99 139 95L128 89 117 95Q107 99 109 89L111 77 102 68Q95 60 105 58L117 56Z" fill="#fff" stroke="#de82f5" stroke-width="4"/>
+    <g fill="url(#zp-grip)" stroke="url(#zp-shell)" stroke-width="5">
+      <path d="M107 132H149L145 226Q145 239 128 239T111 226Z"/>
+      <rect x="99" y="115" width="58" height="25" rx="7"/>
+    </g>
+    <path d="M104 130H152V134Q152 137 148 137H108Q104 137 104 134Z" fill="#cfb1f7"/>
+    <path d="M128 173C107 161 119 148 128 157C137 148 149 161 128 173Z" fill="url(#zp-ribbon)"/>
+  </g>
+</svg>

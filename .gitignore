@@ -1,0 +1,10 @@
+AGENTS.md
+
+# ModKit packaging and preview output
+/DataStage/
+/intermediate/
+/IdolExtension_6F460B94.zip
+
+# Local ModKit workspace and Lua language server paths
+/workspace/
+/lua/.luarc.json

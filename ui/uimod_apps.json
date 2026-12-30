@@ -1,0 +1,9 @@
+{
+	"apps": [
+		{
+			"name": "ZoiPop",
+			"default": true,
+			"enabled": true
+		}
+	]
+}

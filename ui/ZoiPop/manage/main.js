@@ -1,0 +1,434 @@
+window.ZoiPopManageSections = {};
+
+window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onIdle, confirmation, closePhoneApp) {
+    'use strict';
+
+    var currentId = null;
+    var displayedId = null;
+    var loading = false;
+    var opening = false;
+    var activeTeam = null;
+    var pendingReply = null;
+    var replyEvents = false;
+
+    var sections = window.ZoiPopManageSections;
+    main.innerHTML = `
+        ${sections.concert.html}
+        ${sections.practiceSchedule.html}
+        ${sections.teamNameChange.html}
+        ${sections.teamMembers.html}
+        ${sections.dangerZone.html}
+    `;
+
+    main.querySelectorAll('.section-head').forEach(function (button) {
+        var body = main.querySelector('#' + button.getAttribute('aria-controls'));
+        var indicator = button.querySelector('.section-indicator');
+        button.addEventListener('click', function () {
+            var expand = button.getAttribute('aria-expanded') !== 'true';
+            button.setAttribute('aria-expanded', String(expand));
+            body.style.display = expand ? '' : 'none';
+            indicator.textContent = expand ? '\u2212' : '+';
+        });
+    });
+
+    var api = {
+        get currentId() { return currentId; },
+        get activeTeam() { return activeTeam; },
+        cli: cli,
+        idValue: idValue,
+        teamEntries: teamEntries,
+        getTeam: getTeam,
+        getPossessedEntityId: getPossessedEntityId,
+        readTeamInfo: readTeamInfo,
+        sendRequest: sendRequest,
+        delay: delay,
+        requestIdolAction: requestIdolAction,
+        beginAction: beginAction,
+        endAction: endAction,
+        setConfirmation: confirmation.setConfirmation,
+        showNotice: showNotice,
+        errorText: errorText,
+        refresh: refresh
+    };
+    var concert = sections.concert.mount(main, requestIdolAction, cli);
+    var concertButton = concert.button;
+    var practiceButton = sections.practiceSchedule.mount(main, requestIdolAction);
+    var renameButton = sections.teamNameChange.mount(main, requestIdolAction);
+    var members = sections.teamMembers.mount(main, api);
+    var danger = sections.dangerZone.mount(main, api);
+
+    function decodePayload(value) {
+        if (typeof value !== 'string' || !/^\s*[\[{]/.test(value)) return value;
+        try {
+            return JSON.parse(value);
+        } catch (error) {
+            // Some game messages start with a bracket but contain plain text.
+            return value;
+        }
+    }
+
+    async function cli(command, params) {
+        var response = decodePayload(await inzoi.cli.execute(command, params || {}));
+        if (response && response.success === false) {
+            throw new Error(response.errorMessage || response.message || command + ' 실패');
+        }
+        if (response && response.success === true) {
+            var payload = response.data !== undefined ? response.data : response.result;
+            if (payload != null) return decodePayload(payload);
+            var message = decodePayload(response.message);
+            if (message && typeof message === 'object') return message;
+        }
+        return response;
+    }
+
+    function showNotice(section, message, kind) {
+        var noticeEl = main.parentNode.querySelector('#' + section + '-notice');
+        noticeEl.textContent = message;
+        noticeEl.className = 'notice' + (kind ? ' ' + kind : '');
+    }
+
+    function errorText(error) {
+        if (error && typeof error.message === 'string') return error.message;
+        return String(error || '알 수 없는 오류');
+    }
+
+    function idValue(value) {
+        if (typeof value === 'number') return value;
+        if (value && typeof value === 'object') return Number(value.value === undefined ? value.Value : value.value);
+        return Number(value);
+    }
+
+    async function getPossessedEntityId() {
+        var possessed;
+        var entityId;
+        for (var attempt = 0; attempt < 3; attempt++) {
+            possessed = await cli('entity.get_possessed');
+            entityId = idValue(possessed && possessed.entity_id);
+            if (entityId > 0) return entityId;
+            if (attempt < 2) await new Promise(function (resolve) { setTimeout(resolve, 300); });
+        }
+
+        console.error('[ZoiPop] entity.get_possessed returned no valid entity ID:', possessed);
+        throw new Error('현재 조이 ID를 확인할 수 없습니다. 조이를 선택한 뒤 새로고침해 주세요.');
+    }
+
+    async function readCurrentCharacter(entityId) {
+        var character;
+        if (!entityId) {
+            try {
+                character = await cli('entity.get_character_info');
+            } catch (error) {
+                console.warn('[ZoiPop] 현재 조이 직접 조회 실패:', error);
+            }
+            entityId = idValue(character && character.entity_id);
+            if (entityId > 0) return { entityId: entityId, character: character };
+            entityId = await getPossessedEntityId();
+        }
+        try {
+            character = await cli('entity.get_character_info', { entity_id: entityId });
+            return { entityId: entityId, character: character };
+        } catch (error) {
+            return { entityId: entityId, character: null, error: errorText(error) };
+        }
+    }
+
+    function getIdolSlot(careerComponent) {
+        var slots = careerComponent && (careerComponent.careerSlots || careerComponent.CareerSlots);
+        if (!slots) return null;
+        if (Array.isArray(slots)) {
+            for (var i = 0; i < slots.length; i++) {
+                if (String(slots[i].slotType || slots[i].SlotType || '').toLowerCase() === 'idol') return slots[i];
+            }
+            return null;
+        }
+        return slots.idol || slots.Idol || null;
+    }
+
+    function teamEntries(career) {
+        var teams = career && (career.idolTeams || career.IdolTeams);
+        if (!teams) return null;
+        return Array.isArray(teams) ? teams : Object.keys(teams).map(function (key) { return teams[key]; });
+    }
+
+    function getTeam(career, entityId) {
+        var entries = teamEntries(career);
+        if (!entries) return null;
+        for (var i = 0; i < entries.length; i++) {
+            if (!entries[i] || entries[i].bDisbanded || entries[i].disbanded || entries[i].Disbanded) continue;
+            var members = entries[i].memberIds || entries[i].MemberIds || [];
+            for (var j = 0; j < members.length; j++) {
+                if (idValue(members[j]) === entityId) return entries[i];
+            }
+        }
+        return null;
+    }
+
+    async function readTeamInfo(entityId) {
+        var component = await cli('entity.reflect', { entity_id: entityId, component: 'FB2CareerComponent' });
+        var idolSlot = getIdolSlot(component);
+        if (!idolSlot) return { supported: false, error: '현재 선택된 조이에게 아이돌 커리어가 없습니다.' };
+
+        var careerEntityId = idValue(idolSlot.careerEntityId || idolSlot.CareerEntityId);
+        if (!(careerEntityId > 0)) throw new Error('아이돌 커리어의 팀 데이터 ID를 찾을 수 없습니다.');
+
+        var career = await cli('entity.reflect', { entity_id: careerEntityId });
+        var team = getTeam(career, entityId);
+        if (!team) throw new Error('현재 선택된 조이가 속한 팀을 커리어 데이터에서 찾을 수 없습니다.');
+
+        var stageId = idValue(team.stageEventId || team.StageEventId);
+        return {
+            supported: true,
+            careerId: careerEntityId,
+            teamId: idValue(team.teamId === undefined ? team.TeamId : team.teamId),
+            ids: (team.memberIds || team.MemberIds).map(idValue),
+            leaderId: idValue(team.leaderMemberId || team.LeaderMemberId),
+            teamName: profile.teamName(team),
+            performanceRecords: team.performanceRecords || team.PerformanceRecords,
+            hasScheduledStage: stageId > 0
+        };
+    }
+
+    function updateButtons() {
+        var busy = loading || opening;
+        setLoading(busy);
+        members.lock(busy, activeTeam);
+        danger.lock(busy, activeTeam);
+        profile.button.disabled = busy;
+        concertButton.disabled = practiceButton.disabled = renameButton.disabled = busy || !currentId;
+    }
+
+    function beginAction() {
+        if (!currentId || loading || opening || confirmation.isOpen) return false;
+        opening = true;
+        updateButtons();
+        return true;
+    }
+
+    function endAction() {
+        opening = false;
+        updateButtons();
+        onIdle();
+    }
+
+    async function refresh(entityId) {
+        if (loading || opening) return;
+        if (confirmation.isOpen) confirmation.setConfirmation(null);
+        loading = true;
+        try {
+            activeTeam = null;
+            currentId = null;
+            displayedId = null;
+            profile.loadStats(null);
+            updateButtons();
+            showNotice('profile', '');
+            members.loading();
+            concert.loading();
+            main.querySelectorAll('.notice').forEach(function (notice) {
+                notice.textContent = '';
+                notice.className = 'notice';
+            });
+            var actor = await readCurrentCharacter(entityId);
+            currentId = actor.entityId;
+            displayedId = actor.entityId;
+            profile.render(actor.character, '팀 정보 확인 중');
+            var team;
+            try {
+                team = await readTeamInfo(currentId);
+            } catch (error) {
+                // Team reflection is optional. The native command checks eligibility.
+                team = { error: errorText(error) };
+            }
+            var activeName = profile.render(actor.character, team.teamName || '팀 정보 확인 불가', currentId === team.leaderId);
+            var stats = profile.loadStats(currentId, team, api).catch(function (error) {
+                console.warn('[ZoiPop] 프로필 정보 조회 실패', error);
+            });
+            if (team.supported && Number.isSafeInteger(team.teamId) && team.teamId >= 0) activeTeam = team;
+            await Promise.all([stats, members.update(team, activeName)]);
+            concert.render(team.hasScheduledStage);
+            if (team.supported === false) currentId = null;
+            showNotice('profile', team.error || actor.error || '', team.error ? 'error' : '');
+        } catch (error) {
+            if (!currentId) profile.render(null, '팀 정보 확인 불가');
+            currentId = null;
+            members.error();
+            concert.error();
+            showNotice('profile', errorText(error), 'error');
+        } finally {
+            loading = false;
+            updateButtons();
+            onIdle();
+        }
+    }
+
+    function windowConfig(key, value) {
+        var params = { mod_id: wf.MOD_ID, section: 'ZoiPop', key: key };
+        if (value === undefined) return cli('uimod.cfg_load', params);
+        params.value = value;
+        return cli('uimod.cfg_save', params);
+    }
+
+    function delay(ms) {
+        return new Promise(function (resolve) { setTimeout(resolve, ms); });
+    }
+
+    function messageContent(data) {
+        var message = decodePayload(data);
+        return message && message.content !== undefined ? decodePayload(message.content) : message;
+    }
+
+    function receiveReply(data) {
+        var reply = messageContent(data);
+        var value = reply && reply.value;
+        if (pendingReply && typeof value === 'string' && value.indexOf(pendingReply.prefix) === 0) {
+            pendingReply.resolve(value);
+        }
+    }
+
+    async function sendRequest(token, timeout) {
+        // The B1 bridge has one shared request slot. Register before writing it.
+        if (pendingReply) throw new Error('이전 요청이 처리 중입니다.');
+        var timer;
+        var result = new Promise(function (resolve) {
+            pendingReply = { prefix: token + '_', resolve: resolve };
+        });
+        try {
+            await windowConfig('request', token);
+            timer = setTimeout(pendingReply.resolve, timeout);
+            if (!replyEvents) {
+                // Allow the B1 bridge one cycle before checking the saved reply.
+                await delay(900);
+                var early = await savedReply(token);
+                if (early) return early;
+            }
+            var value = await result;
+            return value === undefined ? await savedReply(token) : value;
+        } finally {
+            clearTimeout(timer);
+            pendingReply = null;
+        }
+    }
+
+    async function savedReply(token) {
+        try {
+            var reply = await windowConfig('reply');
+            if (reply && typeof reply.value === 'string' && reply.value.indexOf(token + '_') === 0) {
+                return reply.value;
+            }
+        } catch (error) {
+            if (!/key not found:\s*\[ZoiPop\]\s*reply/i.test(errorText(error))) throw error;
+        }
+        return null;
+    }
+
+    async function requestIdolAction(action, title, options) {
+        options = options || {};
+        if (options.requiresTeam && !activeTeam) return;
+        if (!beginAction()) return;
+        var section = options.section || action;
+        try {
+            showNotice(section, title + ' 요청 중입니다.', '');
+            var actor = await readCurrentCharacter();
+            if (actor.entityId !== currentId) throw new Error('조이가 변경되었습니다. 새로고침해 주세요.');
+            if (options.requiresTeam) {
+                var team = await readTeamInfo(currentId);
+                if (!activeTeam || team.careerId !== activeTeam.careerId || team.teamId !== activeTeam.teamId)
+                    throw new Error('활동 팀이 변경되었습니다. 새로고침해 주세요.');
+            }
+            var token = action + '_' + currentId + '_' + Date.now();
+            if (options.closeImmediately) {
+                await windowConfig('request', token);
+                returnToPhoneHome(section);
+                return;
+            }
+            var value = await sendRequest(token, 3600);
+            if (options.onReply && options.onReply(value, token)) {
+                showNotice(section, '', '');
+                return;
+            }
+            if (value === token + '_failed') throw new Error(title + ' 호출 실패. ZoiPop Lua 로그를 확인해 주세요.');
+            var dispatched = value === token + '_sent';
+            if (options.verify) {
+                // Dispatch precedes replication of the team change to the client.
+                if (dispatched) await delay(600);
+                var applied = await options.verify(action, team, actor.entityId);
+                if (!applied && dispatched) {
+                    await delay(1200);
+                    applied = await options.verify(action, team, actor.entityId);
+                }
+                if (applied) {
+                    activeTeam = null;
+                    currentId = null;
+                    showNotice(section, title + ' 처리가 완료되었습니다.', '');
+                    returnToPhoneHome(section);
+                    return;
+                }
+            } else {
+                if (!dispatched && options.isOpen) {
+                    try {
+                        if (await options.isOpen()) {
+                            showNotice(section, '', '');
+                            returnToPhoneHome(section);
+                            return;
+                        }
+                    } catch (error) {
+                        console.warn('[ZoiPop] ' + title + ' 조회 실패:', error);
+                    }
+                }
+                if (dispatched) {
+                    showNotice(section, title + ' 요청을 보냈습니다.', '');
+                    returnToPhoneHome(section);
+                    return;
+                }
+            }
+            if (options.timeout) throw new Error(options.timeout(dispatched));
+            console.warn('[ZoiPop] Lua 응답을 확인하지 못했습니다.', token);
+            showNotice(section, title + '이 열리지 않았다면 새로고침한 뒤 다시 시도해 주세요.', '');
+        } catch (error) {
+            showNotice(section, errorText(error), 'error');
+        } finally {
+            endAction();
+        }
+    }
+
+    function returnToPhoneHome(section) {
+        if (typeof engine === 'undefined' || typeof engine.call !== 'function') {
+            showNotice(section, '휴대폰 홈으로 돌아가는 게임 UI 연결을 사용할 수 없습니다.', 'error');
+            return;
+        }
+        closePhoneApp();
+    }
+
+    function subscribe(name, handler) {
+        try {
+            if (window.inzoi && inzoi.event && typeof inzoi.event.on === 'function') {
+                inzoi.event.on(name, handler);
+                return true;
+            }
+            console.warn('[ZoiPop] inzoi.event.on 미지원', name);
+        } catch (error) {
+            console.warn('[ZoiPop] 이벤트 등록 실패', name, error);
+        }
+        return false;
+    }
+
+    replyEvents = subscribe('lua_message.zoipop_reply', receiveReply);
+    subscribe('lua_message.zoipop_possessed', function (data) {
+        var event = messageContent(data);
+        var id = idValue(event && event.entity_id);
+        console.log('[ZoiPop] possession received', id);
+        // A read-only vacancy check for the previous Zoi can finish immediately.
+        if (id > 0 && id !== displayedId && pendingReply && pendingReply.prefix.indexOf('vacancy_') === 0) {
+            pendingReply.resolve(null);
+        }
+        onPossessed(id);
+    });
+
+    return {
+        api: api,
+        get displayedId() { return displayedId; },
+        get refreshingOrActing() { return loading || opening; },
+        get busy() { return loading || opening || confirmation.isOpen; },
+        refresh: refresh,
+        back: function () { returnToPhoneHome('profile'); }
+    };
+};
