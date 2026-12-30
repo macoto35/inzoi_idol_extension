@@ -210,16 +210,55 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
 
     var root = wf.root;
     var closeTimer;
+    var phoneWatch;
+
+    function stopPhoneWatch() {
+        if (phoneWatch) clearTimeout(phoneWatch.timer);
+        phoneWatch = null;
+    }
+
+    function watchPhone() {
+        stopPhoneWatch();
+        var watch = phoneWatch = { misses: 0 };
+
+        async function checkPhone() {
+            try {
+                var result = await ZoiPopI18n.cli('ui.list_windows');
+                if (phoneWatch !== watch) return;
+                if (result && Array.isArray(result.windows)) {
+                    var visible = result.windows.some(function (item) {
+                        return item.ui_type === 'Smartphone' || item.window === 'Smartphone';
+                    });
+                    // A newly opened UMG window can be missing for its first frame.
+                    watch.misses = visible ? 0 : watch.misses + 1;
+                    if (watch.misses >= 2) {
+                        closePhoneApp();
+                        return;
+                    }
+                }
+            } catch (error) {
+                // A failed query gives no information about the phone.
+                if (phoneWatch !== watch) return;
+                watch.misses = 0;
+            }
+            watch.timer = setTimeout(checkPhone, watch.misses ? 80 : 250);
+        }
+
+        watch.timer = setTimeout(checkPhone, 250);
+    }
 
     function openPhoneApp() {
         clearTimeout(closeTimer);
         root.classList.remove('phone-closing');
         root.classList.add('phone-opening');
+        watchPhone();
         active.refresh();
     }
 
     function closePhoneApp() {
         if (root.classList.contains('phone-closing')) return;
+        stopPhoneWatch();
+        if (confirmation.isOpen) confirmation.setConfirmation(null);
         if (active === community) community.stop();
         root.classList.remove('phone-opening');
         root.classList.add('phone-closing');
