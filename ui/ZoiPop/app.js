@@ -1,4 +1,4 @@
-(function () {
+var zoiPopReady = ZoiPopI18n.initialize().then(function () {
     'use strict';
 
     var content = wf.content;
@@ -10,21 +10,21 @@
         <div class="zoipop-app">
             <div class="topline">
                 <img class="zoipop-logo" src="resources/zoipop-logo.png?v=5428fbd5" alt="ZoiPop">
-                <button class="back-button" id="phone-back" type="button" aria-label="back button">‹</button>
+                <button class="back-button" id="phone-back" type="button" aria-label="${ZoiPopText('뒤로 가기')}">‹</button>
             </div>
             <section class="profile">
                 <div class="avatar" id="avatar">
                     <img src="resources/avatar-default.png" alt="">
                 </div>
                 <div class="person">
-                    <div class="person-name" id="zoi-name">불러오는 중...</div>
-                    <div class="person-stats" id="zoi-stats">명성: —, 평판: —</div>
+                    <div class="person-name" id="zoi-name">${ZoiPopText('불러오는 중...')}</div>
+                    <div class="person-stats" id="zoi-stats">${ZoiPopText('명성: —, 평판: —')}</div>
                     <div class="team-row">
                         <div class="team-labels">
-                            <div class="team-caption">활동 팀</div>
-                            <div class="team-name" id="team-name">팀 정보를 확인하고 있습니다</div>
+                            <div class="team-caption">${ZoiPopText('활동 팀')}</div>
+                            <div class="team-name" id="team-name">${ZoiPopText('팀 정보를 확인하고 있습니다')}</div>
                         </div>
-                        <button class="refresh" id="refresh" type="button" aria-label="refresh">↻</button>
+                        <button class="refresh" id="refresh" type="button" aria-label="${ZoiPopText('새로고침')}">↻</button>
                     </div>
                     <div class="notice" id="profile-notice" role="status" aria-live="polite"></div>
                 </div>
@@ -32,32 +32,32 @@
             <main id="idol-manage-page"></main>
             <main id="fan-manage-page" style="display:none"></main>
             <main id="goods-page" style="display:none"></main>
-            <main id="community-page" style="display:none" aria-label="팬 커뮤"></main>
+            <main id="community-page" style="display:none" aria-label="${ZoiPopText('팬 커뮤')}"></main>
             <div class="page-scrollbar" aria-hidden="true"><div class="page-thumb"></div></div>
-            <nav class="bottom-nav" aria-label="메뉴">
+            <nav class="bottom-nav" aria-label="${ZoiPopText('메뉴')}">
                 <div class="nav-slot nav-idol">
-                    <button type="button" class="nav-item" aria-label="아이돌 관리" aria-controls="idol-manage-page" aria-current="page">
+                    <button type="button" class="nav-item" aria-label="${ZoiPopText('아이돌 관리')}" aria-controls="idol-manage-page" aria-current="page">
                         <img class="nav-icon" src="resources/nav-idol${activeIconSuffix}" alt="">
                     </button>
-                    <div class="nav-tooltip" aria-hidden="true">아이돌 관리</div>
+                    <div class="nav-tooltip" aria-hidden="true">${ZoiPopText('아이돌 관리')}</div>
                 </div>
                 <div class="nav-slot nav-fans">
-                    <button type="button" class="nav-item" aria-label="팬 관리" aria-controls="fan-manage-page">
+                    <button type="button" class="nav-item" aria-label="${ZoiPopText('팬 관리')}" aria-controls="fan-manage-page">
                         <img class="nav-icon" src="resources/nav-fans-off.png" alt="">
                     </button>
-                    <div class="nav-tooltip" aria-hidden="true">팬 관리</div>
+                    <div class="nav-tooltip" aria-hidden="true">${ZoiPopText('팬 관리')}</div>
                 </div>
                 <div class="nav-slot nav-goods">
-                    <button type="button" class="nav-item" aria-label="굿즈" aria-controls="goods-page">
+                    <button type="button" class="nav-item" aria-label="${ZoiPopText('굿즈')}" aria-controls="goods-page">
                         <img class="nav-icon" src="resources/nav-goods-off.png" alt="">
                     </button>
-                    <div class="nav-tooltip" aria-hidden="true">굿즈</div>
+                    <div class="nav-tooltip" aria-hidden="true">${ZoiPopText('굿즈')}</div>
                 </div>
                 <div class="nav-slot nav-community">
-                    <button type="button" class="nav-item" aria-label="팬 커뮤" aria-controls="community-page">
+                    <button type="button" class="nav-item" aria-label="${ZoiPopText('팬 커뮤')}" aria-controls="community-page">
                         <img class="nav-icon" src="resources/nav-community-off.png" alt="">
                     </button>
-                    <div class="nav-tooltip" aria-hidden="true">팬 커뮤</div>
+                    <div class="nav-tooltip" aria-hidden="true">${ZoiPopText('팬 커뮤')}</div>
                 </div>
             </nav>
         </div>
@@ -107,7 +107,7 @@
         function getTeamDisplayName(team) {
             var data = team.teamName || team.TeamName || {};
             var customName = String(data.customName || data.CustomName || '').trim();
-            return customName || '팀 이름 미설정';
+            return customName || ZoiPopText('팀 이름 미설정');
         }
 
         var policies;
@@ -170,7 +170,7 @@
         var statsRequest = 0;
         async function loadStats(entityId, team, api) {
             var request = ++statsRequest;
-            statsEl.textContent = '명성: —, 평판: —';
+            statsEl.textContent = ZoiPopText('명성: —, 평판: —');
             if (!entityId) return;
             var ids = team.supported ? team.ids : [entityId];
             var stats = await teamStats(ids, team.performanceRecords, api);
@@ -187,20 +187,20 @@
                 var ratio = Math.fround(Math.abs(rep) / (fame.maxReputationPoint || 180));
                 var magnitude = ratio >= (ratios ? ratios[2].minMagnitudeRatio : 0.6) ? 2
                     : ratio >= (ratios ? ratios[1].minMagnitudeRatio : 0.2) ? 1 : 0;
-                standing = ['악명', '악평', '무난함', '호평', '선망'][2 + Math.sign(rep) * magnitude];
+                standing = [ZoiPopText('악명'), ZoiPopText('악평'), ZoiPopText('무난함'), ZoiPopText('호평'), ZoiPopText('선망')][2 + Math.sign(rep) * magnitude];
             }
-            statsEl.textContent = '명성: ' + (levels[index] ? levels[index].score : '—') + ', 평판: ' + standing;
+            statsEl.textContent = ZoiPopText('명성: ') + (levels[index] ? levels[index].score : '—') + ZoiPopText(', 평판: ') + standing;
             if (!team.supported) return;
             var labels = [];
-            if (stats.tier) labels.push(stats.tier + '군');
-            if (stats.rank) labels.push(stats.rank + '랭크');
+            if (stats.tier) labels.push(ZoiPopI18n.isEnglish ? 'Tier ' + stats.tier : stats.tier + '군');
+            if (stats.rank) labels.push(ZoiPopI18n.isEnglish ? 'Rank ' + stats.rank : stats.rank + '랭크');
             teamEl.textContent = team.teamName + (labels.length ? ' (' + labels.join(' ') + ')' : '');
         }
 
         function renderCharacter(character, teamName, isLeader) {
             var displayName = String(character && character.name || '').trim();
-            if (!displayName) displayName = '현재 선택된 조이';
-            nameEl.textContent = displayName + (isLeader ? ' (리더)' : '');
+            if (!displayName) displayName = ZoiPopText('현재 선택된 조이');
+            nameEl.textContent = displayName + (isLeader ? ZoiPopText(' (리더)') : '');
             teamEl.textContent = teamName;
             return displayName;
         }
@@ -382,9 +382,12 @@
         });
     });
 
-    if (window.inzoi && inzoi.trigger && typeof inzoi.trigger.onActivated === 'function') {
-        inzoi.trigger.onActivated(openPhoneApp);
-    } else {
-        openPhoneApp();
-    }
-})();
+    return openPhoneApp;
+});
+
+// Register immediately so a phone activation during language lookup is retained.
+if (window.inzoi && inzoi.trigger && typeof inzoi.trigger.onActivated === 'function') {
+    inzoi.trigger.onActivated(function () { zoiPopReady.then(function (open) { open(); }); });
+} else {
+    zoiPopReady.then(function (open) { open(); });
+}

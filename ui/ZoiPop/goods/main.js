@@ -13,31 +13,31 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
     main.innerHTML = `
         <div class="goods-scroll" id="goods-list"></div>
         <div class="goods-scroll" id="goods-form" style="display:none">
-            <div class="goods-heading">굿즈 등록</div>
+            <div class="goods-heading">${ZoiPopText('굿즈 등록')}</div>
             <div class="goods-card">
-                <div class="goods-label">카테고리</div>
+                <div class="goods-label">${ZoiPopText('카테고리')}</div>
                 <button id="goods-category" type="button" aria-expanded="false"></button>
                 <div id="goods-options" style="display:none"></div>
-                <div class="goods-label">타이틀 <span id="goods-count"></span></div>
-                <input id="goods-title" type="text" maxlength="50" aria-label="타이틀">
-                <div class="goods-label">사진 (선택)</div>
+                <div class="goods-label">${ZoiPopText('타이틀 ')}<span id="goods-count"></span></div>
+                <input id="goods-title" type="text" maxlength="50" aria-label="${ZoiPopText('타이틀')}">
+                <div class="goods-label">${ZoiPopText('사진 (선택)')}</div>
                 <div class="goods-line">
                     <div id="goods-preview" class="goods-photo"></div>
                     <div class="goods-flex">
                         <div class="goods-file-field">
-                            <input id="goods-file" type="text" maxlength="50" aria-label="PNG 파일명">
-                            <span id="goods-file-example" aria-hidden="true">album.png (최대 50자)</span>
+                            <input id="goods-file" type="text" maxlength="50" aria-label="${ZoiPopText('PNG 파일명')}">
+                            <span id="goods-file-example" aria-hidden="true">${ZoiPopText('album.png (최대 50자)')}</span>
                         </div>
-                        <button id="goods-load" type="button">사진 불러오기</button>
+                        <button id="goods-load" type="button">${ZoiPopText('사진 불러오기')}</button>
                     </div>
                 </div>
                 <div class="goods-hint" id="goods-image-note"></div>
-                <div class="goods-label" id="goods-price-label">가격</div>
+                <div class="goods-label" id="goods-price-label">${ZoiPopText('가격')}</div>
                 <div class="goods-price-field">
-                    <input id="goods-price" type="text" maxlength="2" aria-label="가격" disabled>
+                    <input id="goods-price" type="text" maxlength="2" aria-label="${ZoiPopText('가격')}" disabled>
                 </div>
                 <div class="goods-hint" id="goods-calculation"></div>
-                <div class="goods-label goods-member-heading">적용 멤버
+                <div class="goods-label goods-member-heading">${ZoiPopText('적용 멤버')}
                     <button type="button" id="goods-all"></button>
                 </div>
                 <div id="goods-members"></div>
@@ -45,7 +45,7 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
             </div>
         </div>
         <div id="goods-notice" role="status"></div>
-        <button type="button" class="concert-button" id="goods-submit">＋ 굿즈 등록하기</button>
+        <button type="button" class="concert-button" id="goods-submit">${ZoiPopText('＋ 굿즈 등록하기')}</button>
     `;
 
     function field(id) { return main.querySelector('#goods-' + id); }
@@ -148,16 +148,16 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
     function updateRows() {
         if (editing || !api.activeTeam) return;
         if (report) {
-            var summary = wf.state.goods && wf.state.goods.latestReport;
-            report.textContent = summary ? '최근 정산 (전체 팀) · ' + summary : '';
+            var summary = sales.latestReport();
+            report.textContent = summary ? ZoiPopText('최근 정산 (전체 팀) · ') + summary : '';
             report.style.display = summary ? '' : 'none';
         }
         rows.forEach(function (row) {
-            row.sold.textContent = '판매 ' + row.item.sold + '개';
+            row.sold.textContent = ZoiPopText('판매 ') + row.item.sold + ZoiPopText('개');
             var state = sales.status(row.item, api.activeTeam);
             var warning = row.item.warning || row.item.effectWarning;
             row.status.textContent = state + (warning ? ' · ' + warning : '');
-            row.status.className = 'goods-status' + (warning || state === '판매 종료' || state === '판매 중단' ? ' inactive' : '');
+            row.status.className = 'goods-status' + (warning || state === ZoiPopText('판매 종료') || state === ZoiPopText('판매 중단') ? ' inactive' : '');
         });
     }
 
@@ -167,11 +167,11 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
         rows = [];
         var items = sales.items(team);
         var full = items.length >= sales.maxItems;
-        node(list, 'div', 'goods-heading', '등록한 굿즈  ' + items.length + ' / ' + sales.maxItems);
+        node(list, 'div', 'goods-heading', ZoiPopText('등록한 굿즈  ') + items.length + ' / ' + sales.maxItems);
         report = node(list, 'div', 'goods-card');
         report.style.display = 'none';
         if (!items.length) node(list, 'div', 'goods-card goods-empty',
-            team ? '아직 등록한 굿즈가 없습니다.' : '아이돌 팀에 소속되어야 등록할 수 있습니다.');
+            team ? ZoiPopText('아직 등록한 굿즈가 없습니다.') : ZoiPopText('아이돌 팀에 소속되어야 등록할 수 있습니다.'));
         items.forEach(function (item) {
             var card = node(list, 'div', 'goods-card goods-line');
             photo(node(card, 'div', 'goods-photo'), item.imageFile, item.category);
@@ -183,17 +183,17 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
             var sold = node(totals, 'span', '');
             rows.push({ item: item, sold: sold, status: node(info, 'div', 'goods-status') });
             var remove = node(card, 'button', 'goods-delete', '×');
-            remove.setAttribute('aria-label', item.title + ' 삭제');
+            remove.setAttribute('aria-label', item.title + ZoiPopText(' 삭제'));
             remove.addEventListener('click', function () {
                 if (busy) return;
-                api.setConfirmation('‘' + item.title + '’ 굿즈와 판매 기록을 삭제하시겠습니까?', function () {
+                api.setConfirmation('‘' + item.title + ZoiPopText('’ 굿즈와 판매 기록을 삭제하시겠습니까?'), function () {
                     if (api.activeTeam !== team) return;
-                    notice.textContent = sales.remove(item) ? '' : '정산 중입니다. 잠시 후 다시 시도해 주세요.';
+                    notice.textContent = sales.remove(item) ? '' : ZoiPopText('정산 중입니다. 잠시 후 다시 시도해 주세요.');
                     renderList();
                 });
             });
         });
-        submit.textContent = full ? '등록 한도 도달 (최대 ' + sales.maxItems + '개)' : '＋ 굿즈 등록하기';
+        submit.textContent = full ? ZoiPopText('등록 한도 도달 (최대 ') + sales.maxItems + ZoiPopText('개)') : ZoiPopText('＋ 굿즈 등록하기');
         setSubmitDisabled(busy || !team || full);
         updateRows();
     }
@@ -203,7 +203,7 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
         profile.style.display = open ? 'none' : '';
         list.style.display = open ? 'none' : '';
         form.style.display = open ? '' : 'none';
-        if (open) submit.textContent = '등록하기';
+        if (open) submit.textContent = ZoiPopText('등록하기');
         notice.textContent = '';
         if (!open) {
             draft = null;
@@ -244,7 +244,7 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
         var input = price.value.trim();
         var amount = sales.price(draft.category, count, input);
         field('count').textContent = length + ' / 50';
-        var label = rule && rule.custom ? '멤버 1인당 단가' : '가격';
+        var label = rule && rule.custom ? ZoiPopText('멤버 1인당 단가') : ZoiPopText('가격');
         var priceLabel = field('price-label');
         priceLabel.textContent = label;
         if (rule && rule.custom) money(priceLabel, '1~50');
@@ -253,18 +253,18 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
         if (price.disabled) price.value = amount ? String(amount) : '';
         var calculation = field('calculation');
         if (!rule) calculation.textContent = '';
-        else if (rule.fixed) calculation.textContent = '전체 멤버에게 적용됩니다.';
-        else if (!count) calculation.textContent = '적용 멤버를 선택하세요.';
-        else if (!amount) calculation.textContent = '1~50 사이의 정수를 입력하세요.';
+        else if (rule.fixed) calculation.textContent = ZoiPopText('전체 멤버에게 적용됩니다.');
+        else if (!count) calculation.textContent = ZoiPopText('적용 멤버를 선택하세요.');
+        else if (!amount) calculation.textContent = ZoiPopText('1~50 사이의 정수를 입력하세요.');
         else {
             calculation.innerHTML = '';
-            node(calculation, 'span', '', '선택 멤버 ' + count + '명 ×');
+            node(calculation, 'span', '', ZoiPopText('선택 멤버 ') + count + ZoiPopText('명 ×'));
             money(calculation, rule.unit || Number(input));
             node(calculation, 'span', '', '=');
             money(calculation, amount);
         }
         field('period').textContent = !rule ? '' : rule.permanent ?
-            '팀이 해체될 때까지 계속 판매됩니다.' : '등록 후 3일 동안 판매됩니다.';
+            ZoiPopText('팀이 해체될 때까지 계속 판매됩니다.') : ZoiPopText('등록 후 3일 동안 판매됩니다.');
         setSubmitDisabled(busy || draft.loadingPhoto || !amount || !length || length > 50);
     }
 
@@ -278,7 +278,7 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
             member.button.setAttribute('aria-pressed', String(member.selected));
         });
         all.disabled = locked;
-        all.textContent = locked ? '전체 고정' : selectedIds().length === draft.members.length ? '전체 해제' : '전체 선택';
+        all.textContent = locked ? ZoiPopText('전체 고정') : selectedIds().length === draft.members.length ? ZoiPopText('전체 해제') : ZoiPopText('전체 선택');
         validate();
     }
 
@@ -311,8 +311,8 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
         draft.loadingPhoto = false;
         defaultPhoto(preview, draft.category);
         imageNote.textContent = file.value.trim()
-            ? '사진 불러오기를 누르면 내 사진이 적용됩니다. 그대로 등록하면 기본 이미지를 사용합니다.'
-            : '사진을 생략하면 카테고리 기본 이미지를 사용합니다. 내 사진은 ui/images에 PNG로 넣어 주세요.';
+            ? ZoiPopText('사진 불러오기를 누르면 내 사진이 적용됩니다. 그대로 등록하면 기본 이미지를 사용합니다.')
+            : ZoiPopText('사진을 생략하면 카테고리 기본 이미지를 사용합니다. 내 사진은 ui/images에 PNG로 넣어 주세요.');
         validate();
     }
 
@@ -323,19 +323,19 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
         var name = file.value.trim();
         if (!name) return;
         if (!validPhotoName(name)) {
-            imageNote.textContent = 'PNG 파일명만 입력하세요. 그대로 등록하면 기본 이미지를 사용합니다.';
+            imageNote.textContent = ZoiPopText('PNG 파일명만 입력하세요. 그대로 등록하면 기본 이미지를 사용합니다.');
             return;
         }
         draft.loadingPhoto = true;
         validate();
-        imageNote.textContent = '사진을 불러오는 중입니다.';
+        imageNote.textContent = ZoiPopText('사진을 불러오는 중입니다.');
         photo(preview, name, draft.category, function (ok, reason) {
             if (!draft || file.value.trim() !== name) return;
             draft.loadingPhoto = false;
             draft.imageFile = ok ? name : '';
-            imageNote.textContent = ok ? '사진 1장 선택됨' :
-                (reason === 'timeout' ? '사진 로드 응답이 없습니다. ' : 'PNG를 열 수 없습니다. ') +
-                'ui/images/' + name + ' 대신 기본 이미지를 사용합니다.';
+            imageNote.textContent = ok ? ZoiPopText('사진 1장 선택됨') :
+                (reason === 'timeout' ? ZoiPopText('사진 로드 응답이 없습니다. ') : ZoiPopText('PNG를 열 수 없습니다. ')) +
+                'ui/images/' + name + ZoiPopText(' 대신 기본 이미지를 사용합니다.');
             validate();
         });
     });
@@ -346,14 +346,14 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
         draft = { team: team, category: '', members: [] };
         showForm(true);
         title.value = file.value = price.value = '';
-        category.textContent = '선택 (최대 1개)';
+        category.textContent = ZoiPopText('선택 (최대 1개)');
         toggleOptions(false);
         resetPhoto();
         var current = draft;
         var members = field('members');
         members.innerHTML = '';
         team.ids.forEach(function (id) {
-            var button = node(members, 'button', 'goods-member', '조이 ' + id);
+            var button = node(members, 'button', 'goods-member', ZoiPopText('조이 ') + id);
             var member = { id: id, button: button, selected: true };
             current.members.push(member);
             button.addEventListener('click', function () {
@@ -388,7 +388,7 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
             busy = false;
             showForm(false);
             list.scrollTop = 0;
-            if (!inzoi.saveState) notice.textContent = '이 환경에서는 게임 저장 연동을 지원하지 않습니다.';
+            if (!inzoi.saveState) notice.textContent = ZoiPopText('이 환경에서는 게임 저장 연동을 지원하지 않습니다.');
         } catch (error) {
             notice.textContent = api.errorText(error);
         } finally {

@@ -1,18 +1,18 @@
 window.ZoiPopManageSections.teamMembers = {
-    html: `
+    get html() { return `
         <section class="schedule-card">
             <button class="section-head" type="button" aria-expanded="true" aria-controls="members-body">
-                <span class="section-title">팀 멤버 추가/삭제</span>
+                <span class="section-title">${ZoiPopText('팀 멤버 추가/삭제')}</span>
                 <span class="section-indicator" aria-hidden="true">&#8722;</span>
             </button>
             <div id="members-body">
                 <div id="members"></div>
-                <button class="concert-button" id="member-add" type="button" disabled>멤버 추가</button>
+                <button class="concert-button" id="member-add" type="button" disabled>${ZoiPopText('멤버 추가')}</button>
                 <div class="schedule-copy" id="member-status" role="status"></div>
                 <div class="notice" id="members-notice" role="status" aria-live="polite"></div>
             </div>
         </section>
-    `,
+    `; },
     mount: function (main, api) {
         'use strict';
 
@@ -21,13 +21,13 @@ window.ZoiPopManageSections.teamMembers = {
         var memberStatus = main.querySelector('#member-status');
         memberAdd.addEventListener('click', function () {
             if (!api.activeTeam || !api.activeTeam.hasVacancy) return;
-            api.requestIdolAction('recruit', '팀 충원 창', {
+            api.requestIdolAction('recruit', ZoiPopText('팀 충원 창'), {
                 section: 'members',
                 requiresTeam: true,
                 onReply: function (value, token) {
                     if (value !== token + '_full') return false;
                     api.activeTeam.hasVacancy = false;
-                    memberStatus.textContent = '팀 정원이 가득 찼습니다.';
+                    memberStatus.textContent = ZoiPopText('팀 정원이 가득 찼습니다.');
                     return true;
                 }
             });
@@ -44,7 +44,7 @@ window.ZoiPopManageSections.teamMembers = {
             if (!team) return;
             var names = [];
             team.memberNames = {};
-            if (activeName && activeName !== '현재 선택된 조이') team.memberNames[currentId] = activeName;
+            if (activeName && activeName !== ZoiPopText('현재 선택된 조이')) team.memberNames[currentId] = activeName;
             team.ids.forEach(function (id) {
                 var row = document.createElement('div');
                 row.className = 'member-row';
@@ -52,9 +52,9 @@ window.ZoiPopManageSections.teamMembers = {
                 var name = row.firstChild.firstChild;
                 var isLeader = id === team.leaderId;
                 var suffix = id === currentId
-                    ? (isLeader ? ' (활성 조이 - 리더)' : ' (활성 조이)')
-                    : (isLeader ? ' (리더)' : '');
-                name.textContent = (id === currentId ? activeName : '조이') + suffix;
+                    ? (isLeader ? ZoiPopText(' (활성 조이 - 리더)') : ZoiPopText(' (활성 조이)'))
+                    : (isLeader ? ZoiPopText(' (리더)') : '');
+                name.textContent = (id === currentId ? activeName : ZoiPopText('조이')) + suffix;
                 row.firstChild.lastChild.textContent = 'zoi_id ' + id;
                 if (id !== currentId && Number.isSafeInteger(id) && id > 0) {
                     var remove = document.createElement('button');
@@ -62,7 +62,7 @@ window.ZoiPopManageSections.teamMembers = {
                     remove.className = 'concert-button member-remove';
                     remove.textContent = 'X';
                     remove.addEventListener('click', function () {
-                        api.setConfirmation('정말 해당 멤버를 삭제 하시겠습니까?', function () {
+                        api.setConfirmation(ZoiPopText('정말 해당 멤버를 삭제 하시겠습니까?'), function () {
                             return removeMember(id);
                         });
                     });
@@ -89,18 +89,18 @@ window.ZoiPopManageSections.teamMembers = {
             var requested = false;
             try {
                 api.showNotice('members', '');
-                setStatus('팀 멤버 변경 중…');
-                if (await api.getPossessedEntityId() !== actor) throw new Error('선택된 조이가 바뀌었습니다.');
+                setStatus(ZoiPopText('팀 멤버 변경 중…'));
+                if (await api.getPossessedEntityId() !== actor) throw new Error(ZoiPopText('선택된 조이가 바뀌었습니다.'));
                 var career = await api.cli('entity.reflect', { entity_id: team.careerId });
                 var liveTeam = api.getTeam(career, actor);
                 var targetTeam = api.getTeam(career, id);
                 if (!liveTeam || api.idValue(liveTeam.teamId === undefined ? liveTeam.TeamId : liveTeam.teamId) !== team.teamId)
-                    throw new Error('활동 팀이 변경되었습니다.');
-                if (targetTeam !== liveTeam) throw new Error('현재 팀 멤버가 아닙니다.');
+                    throw new Error(ZoiPopText('활동 팀이 변경되었습니다.'));
+                if (targetTeam !== liveTeam) throw new Error(ZoiPopText('현재 팀 멤버가 아닙니다.'));
                 var token = ['remove', actor, Date.now(), id, team.careerId, team.teamId].join('_');
                 var value = await api.sendRequest(token, 4200);
                 requested = true;
-                if (value === token + '_failed') throw new Error('변경 실패. ZoiPop Lua 로그를 확인해 주세요.');
+                if (value === token + '_failed') throw new Error(ZoiPopText('변경 실패. ZoiPop Lua 로그를 확인해 주세요.'));
                 acknowledged = value === token + '_sent';
                 // Let the roster reach the client before the full refresh below.
                 if (acknowledged) await api.delay(600);
@@ -113,11 +113,11 @@ window.ZoiPopManageSections.teamMembers = {
             var activeTeam = api.activeTeam;
             if (actor !== api.currentId || !activeTeam || team.teamId !== activeTeam.teamId || team.careerId !== activeTeam.careerId) return;
             if (requested && activeTeam.ids.indexOf(id) === -1) {
-                setStatus('팀에서 멤버를 삭제했습니다.');
+                setStatus(ZoiPopText('팀에서 멤버를 삭제했습니다.'));
             } else {
                 setStatus(failure || (acknowledged
-                    ? '게임에 요청했지만 멤버 목록이 바뀌지 않았습니다.'
-                    : 'Lua 응답이 없고 명단도 그대로입니다. 새로고침해 주세요.'));
+                    ? ZoiPopText('게임에 요청했지만 멤버 목록이 바뀌지 않았습니다.')
+                    : ZoiPopText('Lua 응답이 없고 명단도 그대로입니다. 새로고침해 주세요.')));
             }
         }
 
@@ -140,23 +140,23 @@ window.ZoiPopManageSections.teamMembers = {
         async function update(team, activeName) {
             var names = renderMembers(team.supported ? team : null, activeName, api.currentId);
             if (!api.activeTeam) {
-                setStatus(team.error || '활동 팀 ID를 확인할 수 없습니다.');
+                setStatus(team.error || ZoiPopText('활동 팀 ID를 확인할 수 없습니다.'));
                 return names;
             }
-            setStatus('팀 빈자리 확인 중…');
+            setStatus(ZoiPopText('팀 빈자리 확인 중…'));
             team.hasVacancy = await checkVacancy(api.currentId);
             await names;
-            setStatus(team.hasVacancy === true ? '충원 창에서 새 멤버를 선택하고 확정해 주세요.' :
-                team.hasVacancy === false ? '팀 정원이 가득 찼습니다.' : '빈자리를 확인하지 못했습니다. 새로고침해 주세요.');
+            setStatus(team.hasVacancy === true ? ZoiPopText('충원 창에서 새 멤버를 선택하고 확정해 주세요.') :
+                team.hasVacancy === false ? ZoiPopText('팀 정원이 가득 찼습니다.') : ZoiPopText('빈자리를 확인하지 못했습니다. 새로고침해 주세요.'));
         }
 
         return {
             lock: lock,
             update: update,
-            loading: function () { setStatus('멤버 확인 중…'); },
+            loading: function () { setStatus(ZoiPopText('멤버 확인 중…')); },
             error: function () {
                 renderMembers(null);
-                setStatus('멤버를 불러올 수 없습니다.');
+                setStatus(ZoiPopText('멤버를 불러올 수 없습니다.'));
             }
         };
     }

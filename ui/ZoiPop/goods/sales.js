@@ -4,11 +4,11 @@ window.createZoiPopSales = function (api, onChange) {
 
     var maxItems = 20;
     var categories = {
-        album:      { name: '앨범', fixed: 25, all: true },
-        lightstick: { name: '응원봉', fixed: 50, all: true, permanent: true },
-        photocard:  { name: '포토카드', unit: 2 },
-        doll:       { name: '아이돌 인형', unit: 4 },
-        other:      { name: '기타 굿즈', custom: true }
+        album:      { name: ZoiPopText('앨범'), fixed: 25, all: true },
+        lightstick: { name: ZoiPopText('응원봉'), fixed: 50, all: true, permanent: true },
+        photocard:  { name: ZoiPopText('포토카드'), unit: 2 },
+        doll:       { name: ZoiPopText('아이돌 인형'), unit: 4 },
+        other:      { name: ZoiPopText('기타 굿즈'), custom: true }
     };
     var hours = [8, 10, 12, 14, 16];
     var firstChance = { 1: 45, 2: 20, 3: 5 };
@@ -52,7 +52,7 @@ window.createZoiPopSales = function (api, onChange) {
 
     function minutes(clock) {
         var value = clock.day * 1440 + clock.hour * 60 + Number(clock.minute);
-        if (!Number.isSafeInteger(value)) throw new Error('게임 시간을 확인할 수 없습니다.');
+        if (!Number.isSafeInteger(value)) throw new Error(ZoiPopText('게임 시간을 확인할 수 없습니다.'));
         return value;
     }
 
@@ -69,20 +69,20 @@ window.createZoiPopSales = function (api, onChange) {
         var live = await api.readTeamInfo(actor);
         if (store !== state() || actor !== api.currentId || !sameTeam(team, live) ||
             live.ids.length !== team.ids.length || team.ids.some(function (id) { return live.ids.indexOf(id) < 0; })) {
-            throw new Error('팀 정보가 변경되었습니다. 목록으로 돌아가 다시 등록해 주세요.');
+            throw new Error(ZoiPopText('팀 정보가 변경되었습니다. 목록으로 돌아가 다시 등록해 주세요.'));
         }
         if (live.ids.some(function (id, index) {
             return !Number.isSafeInteger(id) || id <= 0 || live.ids.indexOf(id) !== index;
-        })) throw new Error('멤버 정보를 확인할 수 없습니다. 다시 불러와 주세요.');
+        })) throw new Error(ZoiPopText('멤버 정보를 확인할 수 없습니다. 다시 불러와 주세요.'));
         var rule = categories[draft.category];
         var selected = rule.all ? live.ids.slice() : live.ids.filter(function (id) { return draft.ids.indexOf(id) >= 0; });
         var amount = price(draft.category, selected.length, draft.input);
-        if (!amount) throw new Error('가격과 적용 멤버를 확인해 주세요.');
+        if (!amount) throw new Error(ZoiPopText('가격과 적용 멤버를 확인해 주세요.'));
         var registered = minutes(await api.cli('environment.get_time'));
-        if (actor !== await api.getPossessedEntityId()) throw new Error('조이가 변경되어 등록을 취소했습니다.');
-        if (store !== state()) throw new Error('저장 파일이 변경되었습니다.');
+        if (actor !== await api.getPossessedEntityId()) throw new Error(ZoiPopText('조이가 변경되어 등록을 취소했습니다.'));
+        if (store !== state()) throw new Error(ZoiPopText('저장 파일이 변경되었습니다.'));
         if (teamItems(team).length >= maxItems) {
-            throw new Error('굿즈는 최대 ' + maxItems + '개까지 등록할 수 있습니다. 기존 굿즈를 삭제해 주세요.');
+            throw new Error(ZoiPopText('굿즈는 최대 ') + maxItems + ZoiPopText('개까지 등록할 수 있습니다. 기존 굿즈를 삭제해 주세요.'));
         }
         now = registered;
         store.items.unshift({
@@ -94,7 +94,7 @@ window.createZoiPopSales = function (api, onChange) {
         // Leave space for emotion timers under the SDK's 1 MiB save limit.
         if (encodeURIComponent(JSON.stringify(wf.state)).replace(/%../g, '.').length > 990000) {
             store.items.shift();
-            throw new Error('저장 공간이 부족합니다. 종료된 상품을 삭제해 주세요.');
+            throw new Error(ZoiPopText('저장 공간이 부족합니다. 종료된 상품을 삭제해 주세요.'));
         }
     }
 
@@ -207,7 +207,7 @@ window.createZoiPopSales = function (api, onChange) {
             }
         }
         if (result && result.text_warnings && result.text_warnings.length) {
-            throw new Error('굿즈 감정 문구 등록 실패');
+            throw new Error(ZoiPopText('굿즈 감정 문구 등록 실패'));
         }
         registeredBuffs[id] = true;
         return id;
@@ -219,7 +219,7 @@ window.createZoiPopSales = function (api, onChange) {
         try {
             buffId = await saleBuffId(item.title);
         } catch (error) {
-            item.effectWarning = '굿즈 감정 등록 실패 · ' + api.errorText(error);
+            item.effectWarning = ZoiPopText('굿즈 감정 등록 실패 · ') + api.errorText(error);
             console.warn('[ZoiPop] 굿즈 감정 등록 실패', error);
             return;
         }
@@ -246,7 +246,7 @@ window.createZoiPopSales = function (api, onChange) {
             }
         }
         if (store !== state()) return;
-        item.effectWarning = failures.length ? '감정 적용 실패 ' + failures.length + '명 · ' + failures[0] : '';
+        item.effectWarning = failures.length ? ZoiPopText('감정 적용 실패 ') + failures.length + ZoiPopText('명 · ') + failures[0] : '';
     }
 
     // Probe without a monetary amount. Never switch payment routes after dispatch.
@@ -260,7 +260,7 @@ window.createZoiPopSales = function (api, onChange) {
         var household = await api.cli('household.get_members');
         var members = household.members.map(function (member) { return api.idValue(member.entity_id); });
         if (members.indexOf(actor) < 0 || !ids.every(function (id) { return members.indexOf(id) >= 0; })) {
-            throw new Error('다른 가구 멤버가 있어 정산용 Lua가 필요합니다. 지급하지 않았습니다.');
+            throw new Error(ZoiPopText('다른 가구 멤버가 있어 정산용 Lua가 필요합니다. 지급하지 않았습니다.'));
         }
         return 'household';
     }
@@ -275,6 +275,21 @@ window.createZoiPopSales = function (api, onChange) {
     }
 
     var retryReportAt = 0;
+    function formatReport(count, amount) {
+        return ZoiPopText('총 ') + count + ZoiPopText('개 판매  +M̶ ') + amount;
+    }
+
+    function latestReport() {
+        var report = wf.state.goods && wf.state.goods.latestReport;
+        if (!report) return '';
+        if (typeof report === 'string') {
+            // Older saves stored a formatted Korean report.
+            var match = /^총 (\d+)개 판매  \+M̶ (.+)$/.exec(report);
+            return match ? formatReport(match[1], match[2]) : report;
+        }
+        return formatReport(report.count, report.amount);
+    }
+
     async function reportSales(store) {
         if (!store.dailySales) return;
         var count = 0;
@@ -288,15 +303,15 @@ window.createZoiPopSales = function (api, onChange) {
             amount += store.dailySales[day].amount;
         });
         if (!count) return;
-        var summary = '총 ' + count + '개 판매  +M\u0336 ' + amount;
-        store.latestReport = summary;
+        var summary = formatReport(count, amount);
+        store.latestReport = { count: count, amount: amount };
         if (Date.now() < retryReportAt) return;
-        var title = days.length === 1 && +days[0] === today ? '오늘의 굿즈 판매 정산' : '굿즈 판매 정산';
+        var title = days.length === 1 && +days[0] === today ? ZoiPopText('오늘의 굿즈 판매 정산') : ZoiPopText('굿즈 판매 정산');
         try {
             var result = await api.cli('toast.show', {
                 message: title + ' · ' + summary, lifetime: 8, immediate: true
             });
-            if (result === false) throw new Error('toast.show 실패');
+            if (result === false) throw new Error(ZoiPopText('toast.show 실패'));
         } catch (error) {
             if (store !== wf.state.goods) return;
             retryReportAt = Date.now() + 15000;
@@ -317,7 +332,7 @@ window.createZoiPopSales = function (api, onChange) {
         try {
             var route = await paymentRoute(actor, ids);
             if (await api.getPossessedEntityId() !== actor || store !== state() || item.ended) {
-                throw new Error('조이 또는 팀이 변경되어 정산을 취소했습니다.');
+                throw new Error(ZoiPopText('조이 또는 팀이 변경되어 정산을 취소했습니다.'));
             }
             dispatched = true;
             if (route === 'household') {
@@ -328,7 +343,7 @@ window.createZoiPopSales = function (api, onChange) {
                 var token = ['sale', actor, lastStamp, item.price].concat(ids).join('_');
                 var reply = await api.sendRequest(token, 4500);
                 if (reply !== token + '_toast' && reply !== token + '_sent') {
-                    throw new Error(reply === token + '_failed' ? 'Lua 정산 실패' : 'Lua 정산 응답 없음');
+                    throw new Error(reply === token + '_failed' ? ZoiPopText('Lua 정산 실패') : ZoiPopText('Lua 정산 응답 없음'));
                 }
             }
             if (store !== state()) return false;
@@ -338,7 +353,7 @@ window.createZoiPopSales = function (api, onChange) {
             await applySaleBuff(store, item, ids);
             return true;
         } catch (error) {
-            item.warning = (dispatched ? '지급 결과 미확인 · ' : '지급 전 중단 · ') + api.errorText(error);
+            item.warning = (dispatched ? ZoiPopText('지급 결과 미확인 · ') : ZoiPopText('지급 전 중단 · ')) + api.errorText(error);
             console.warn('[ZoiPop] 판매 정산 실패', error);
             return false;
         } finally {
@@ -408,13 +423,13 @@ window.createZoiPopSales = function (api, onChange) {
     }
 
     function status(item, team) {
-        if (item.ended || (item.expires !== null && now >= item.expires)) return '판매 종료';
+        if (item.ended || (item.expires !== null && now >= item.expires)) return ZoiPopText('판매 종료');
         var ids = latestRosters[item.careerId + '_' + item.teamId] || team.ids;
-        if (!recipients(item, ids).length) return '판매 중단';
-        if (item.expires === null) return '상시 판매';
+        if (!recipients(item, ids).length) return ZoiPopText('판매 중단');
+        if (item.expires === null) return ZoiPopText('상시 판매');
         var left = item.expires - Math.max(now, item.registered);
         var days = Math.floor(left / 1440);
-        return '판매 중 · ' + (days ? days + '일 ' : '') + Math.floor(left % 1440 / 60) + '시간 ' + left % 60 + '분';
+        return ZoiPopText('판매 중 · ') + (days ? days + ZoiPopText('일 ') : '') + Math.floor(left % 1440 / 60) + ZoiPopText('시간 ') + left % 60 + ZoiPopText('분');
     }
 
     function schedule() {
@@ -430,6 +445,7 @@ window.createZoiPopSales = function (api, onChange) {
             latestRosters = {};
             registeredBuffs = {};
         },
+        latestReport: latestReport,
         maxItems: maxItems, categories: categories, price: price, register: register, status: status, tick: tick,
         disband: function (team) {
             if (!wf.state.goods) return;

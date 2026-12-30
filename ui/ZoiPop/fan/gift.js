@@ -21,27 +21,27 @@ window.ZoiPopFanSections.gift = {
             }).filter(function (id) {
                 return Number.isSafeInteger(id) && id > 0 && team.ids.indexOf(id) >= 0;
             });
-            if (ids.indexOf(actor) < 0) throw new Error('현재 가구와 팀 정보를 다시 확인해 주세요.');
+            if (ids.indexOf(actor) < 0) throw new Error(ZoiPopText('현재 가구와 팀 정보를 다시 확인해 주세요.'));
 
             var token = 'gifts_' + actor + '_' + Date.now() + '_' + ids.join('_');
             var value = await api.sendRequest(token, 5000);
             if (value) {
                 var result = /^(\d+)_(\d+)_(\d+)$/.exec(value.slice(token.length + 1));
-                if (!result) throw new Error('팬 선물을 확인하지 못했습니다. 현재 조이와 가구를 확인해 주세요.');
+                if (!result) throw new Error(ZoiPopText('팬 선물을 확인하지 못했습니다. 현재 조이와 가구를 확인해 주세요.'));
                 var opened = Number(result[1]);
                 var failed = Number(result[2]);
                 var stored = Number(result[3]);
                 if (failed || stored !== opened) {
-                    var summary = ['개인 가방 수납 ' + stored + '개'];
-                    if (opened > stored) summary.push('개봉 후 수납 미확인 ' + (opened - stored) + '개');
-                    if (failed) summary.push('개봉 미확인 ' + failed + '개');
+                    var summary = [ZoiPopText('개인 가방 수납 ') + stored + ZoiPopText('개')];
+                    if (opened > stored) summary.push(ZoiPopText('개봉 후 수납 미확인 ') + (opened - stored) + ZoiPopText('개'));
+                    if (failed) summary.push(ZoiPopText('개봉 미확인 ') + failed + ZoiPopText('개'));
                     report(summary.join(' · '), 'error');
                 }
-                else if (opened) report('팬 선물 ' + stored + '개를 개봉해 각자 가방에 넣었습니다.', 'success');
-                else report('개봉할 팬 선물이 없습니다.');
+                else if (opened) report(ZoiPopText('팬 선물 ') + stored + ZoiPopText('개를 개봉해 각자 가방에 넣었습니다.'), 'success');
+                else report(ZoiPopText('개봉할 팬 선물이 없습니다.'));
                 return;
             }
-            throw new Error('개봉 결과를 받지 못했습니다. 선물 상태를 확인해 주세요.');
+            throw new Error(ZoiPopText('개봉 결과를 받지 못했습니다. 선물 상태를 확인해 주세요.'));
         }
 
         button.addEventListener('click', async function () {
@@ -49,7 +49,7 @@ window.ZoiPopFanSections.gift = {
             opening = true;
             try {
                 button.disabled = true;
-                report('팀원들의 팬 선물을 확인하고 있습니다.');
+                report(ZoiPopText('팀원들의 팬 선물을 확인하고 있습니다.'));
                 await openGifts();
             } catch (error) {
                 report(api.errorText(error), 'error');

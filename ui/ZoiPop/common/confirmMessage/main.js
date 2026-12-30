@@ -11,8 +11,8 @@ window.mountZoiPopConfirmMessage = function (app) {
         <div class="confirm-card">
             <div id="confirm-question"></div>
             <div class="confirm-actions">
-                <button class="confirm-button" id="confirm-yes" type="button">예</button>
-                <button class="confirm-button" id="confirm-no" type="button">아니오</button>
+                <button class="confirm-button" id="confirm-yes" type="button">${ZoiPopText('예')}</button>
+                <button class="confirm-button" id="confirm-no" type="button">${ZoiPopText('아니오')}</button>
             </div>
         </div>
     `;
