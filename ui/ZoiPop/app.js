@@ -32,6 +32,7 @@
             <main id="idol-manage-page"></main>
             <main id="fan-manage-page" style="display:none"></main>
             <main id="goods-page" style="display:none"></main>
+            <main id="community-page" style="display:none" aria-label="팬 커뮤"></main>
             <nav class="bottom-nav" aria-label="메뉴">
                 <div class="nav-slot nav-idol">
                     <button type="button" class="nav-item" aria-label="아이돌 관리" aria-controls="idol-manage-page" aria-current="page">
@@ -52,7 +53,7 @@
                     <div class="nav-tooltip" aria-hidden="true">굿즈</div>
                 </div>
                 <div class="nav-slot nav-community">
-                    <button type="button" class="nav-item" aria-label="팬 커뮤" disabled>
+                    <button type="button" class="nav-item" aria-label="팬 커뮤" aria-controls="community-page">
                         <img class="nav-icon" src="resources/nav-community-off.png" alt="">
                     </button>
                     <div class="nav-tooltip" aria-hidden="true">팬 커뮤</div>
@@ -209,6 +210,7 @@
 
     function closePhoneApp() {
         if (root.classList.contains('phone-closing')) return;
+        if (active === community) community.stop();
         root.classList.remove('phone-opening');
         root.classList.add('phone-closing');
         // Cohtml에서 animationend가 누락돼도 홈으로 복귀한다.
@@ -237,7 +239,8 @@
     });
     var fan = window.mountZoiPopFan(content.querySelector('#fan-manage-page'), manage.api);
     var goods = window.mountZoiPopGoods(content.querySelector('#goods-page'), manage.api, resumeSwitch);
-    var pages = { 'idol-manage-page': manage, 'fan-manage-page': fan, 'goods-page': goods };
+    var community = window.mountZoiPopCommunity(content.querySelector('#community-page'), manage.api);
+    var pages = { 'idol-manage-page': manage, 'fan-manage-page': fan, 'goods-page': goods, 'community-page': community };
     var tabs = content.querySelectorAll('.nav-item[aria-controls]');
     var active = manage;
     var pendingZoi = null;
@@ -271,6 +274,7 @@
         if (version !== switchVersion || manage.refreshingOrActing || fan.busy || goods.busy) return;
         pendingZoi = null;
         if (id !== manage.displayedId) active.refresh(id);
+        else if (active === community) community.resume();
     }
 
     // Also handle clients without the Lua event bridge when the user returns to the app.
@@ -287,6 +291,7 @@
     tabs.forEach(function (tab) {
         tab.addEventListener('click', function () {
             if (manage.busy || fan.busy || goods.busy || tab.getAttribute('aria-current') === 'page') return;
+            if (active === community) community.stop();
             goods.back();
             tabs.forEach(function (item) {
                 var selected = tab === item;

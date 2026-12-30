@@ -43,6 +43,8 @@ window.ZoiPopManageSections.teamMembers = {
             membersEl.innerHTML = '';
             if (!team) return;
             var names = [];
+            team.memberNames = {};
+            if (activeName && activeName !== '현재 선택된 조이') team.memberNames[currentId] = activeName;
             team.ids.forEach(function (id) {
                 var row = document.createElement('div');
                 row.className = 'member-row';
@@ -66,7 +68,10 @@ window.ZoiPopManageSections.teamMembers = {
                     });
                     row.appendChild(remove);
                     names.push(api.cli('entity.get_character_info', { entity_id: id }).then(function (info) {
-                        if (info && info.name) name.textContent = info.name + suffix;
+                        if (info && info.name) {
+                            team.memberNames[id] = info.name;
+                            name.textContent = info.name + suffix;
+                        }
                     }).catch(function () { /* Keep the ID when the name is unavailable. */ }));
                 }
                 membersEl.appendChild(row);

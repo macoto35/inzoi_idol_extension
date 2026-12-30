@@ -290,6 +290,8 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
     async function sendRequest(token, timeout) {
         // Background payouts have a separate mailbox from foreground phone actions.
         var sale = token.indexOf('sale_') === 0;
+        var directCommunity = token.indexOf('community_') === 0;
+        if (directCommunity && !replyEvents) return null;
         if (sale ? pendingSale : pendingReply) throw new Error('이전 요청이 처리 중입니다.');
         var timer;
         var pending;
@@ -300,6 +302,14 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         else pendingReply = pending;
         try {
             await windowConfig(sale ? 'sale' : 'request', token);
+            if (token.indexOf('communitycache_') === 0) {
+                for (var waited = 0; waited < timeout; waited += 300) {
+                    await delay(300);
+                    var cached = await savedReply(token);
+                    if (cached) return cached;
+                }
+                return null;
+            }
             timer = setTimeout(pending.resolve, timeout);
             if (!replyEvents) {
                 // Allow the B1 bridge one cycle before checking the saved reply.
@@ -308,6 +318,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
                 if (early) return early;
             }
             var value = await result;
+            if (directCommunity) return value;
             return value === undefined ? await savedReply(token) : value;
         } finally {
             clearTimeout(timer);
@@ -318,12 +329,15 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
 
     async function savedReply(token) {
         try {
-            var reply = await windowConfig(token.indexOf('sale_') === 0 ? 'saleReply' : 'reply');
+            var community = token.indexOf('communitycache_') === 0;
+            var key = community ? 'communityReply' : token.indexOf('sale_') === 0 ? 'saleReply' : 'reply';
+            var reply = await windowConfig(key);
             if (reply && typeof reply.value === 'string' && reply.value.indexOf(token + '_') === 0) {
+                if (community) await windowConfig(key, 'consumed').catch(function () {});
                 return reply.value;
             }
         } catch (error) {
-            if (!/key not found:\s*\[ZoiPop\]\s*(sale)?reply/i.test(errorText(error))) throw error;
+            if (!/key not found:\s*\[ZoiPop\]\s*(sale|community)?reply/i.test(errorText(error))) throw error;
         }
         return null;
     }

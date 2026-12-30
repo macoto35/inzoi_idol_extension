@@ -16,6 +16,15 @@ end
 ---@param content string|nil
 function M.on_lua_message(self, kind, reply, content)
     if type(kind) ~= 'string' then kind, reply = reply, content end
+    if kind == 'ZoiPop.CommunityReply' and type(reply) == 'string' then
+        if not reply:match('^communitycache_%d+_%d+_') then return end
+        -- Only the timeout retry uses the mailbox. Preserve spaces and JSON quotes.
+        local saved = inzoi.cli.execute_with_params('uimod.cfg_save', {
+            mod_id = 'IdolExtension_6F460B94', section = 'ZoiPop', key = 'communityReply', value = reply
+        })
+        if not saved then print('[ZoiPop] Community reply unavailable') end
+        return
+    end
     if kind ~= 'ZoiPop.StageReply' or type(reply) ~= 'string' then return end
     local action, status = reply:match('^(%a+)_%d+_%d+_(%a+)$')
     if reply:match('^sale_%d+_%d+_probe_%a+$') or reply:match('^sale_%d+_%d+_%d+_%d[%d_]*_%a+$') then
