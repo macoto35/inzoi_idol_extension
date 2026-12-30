@@ -18,7 +18,9 @@ function M.on_lua_message(self, kind, reply, content)
     if type(kind) ~= 'string' then kind, reply = reply, content end
     if kind ~= 'ZoiPop.StageReply' or type(reply) ~= 'string' then return end
     local action, status = reply:match('^(%a+)_%d+_%d+_(%a+)$')
-    if reply:match('^gifts_%d+_%d+_%d[%d_]*_%d+_%d+_%d+$') or reply:match('^gifts_%d+_%d+_%d[%d_]*_failed$') then
+    if reply:match('^sale_%d+_%d+_probe_%a+$') or reply:match('^sale_%d+_%d+_%d+_%d[%d_]*_%a+$') then
+        action, status = 'sale', 'sent'
+    elseif reply:match('^gifts_%d+_%d+_%d[%d_]*_%d+_%d+_%d+$') or reply:match('^gifts_%d+_%d+_%d[%d_]*_failed$') then
         action, status = 'gifts', 'sent'
     elseif not action then
         action, status = reply:match('^(%a+)_%d+_%d+_%d+_%d+_%d+_(%a+)$')
@@ -28,7 +30,8 @@ function M.on_lua_message(self, kind, reply, content)
     if status ~= 'sent' and status ~= 'failed' and
         not (action == 'vacancy' and status == 'available') and
         not ((action == 'vacancy' or action == 'recruit') and status == 'full') then return end
-    local ok, message = inzoi.cli.execute('uimod.cfg_save mod_id=IdolExtension_6F460B94 section=ZoiPop key=reply value=' .. reply)
+    local key = action == 'sale' and 'saleReply' or 'reply'
+    local ok, message = inzoi.cli.execute('uimod.cfg_save mod_id=IdolExtension_6F460B94 section=ZoiPop key=' .. key .. ' value=' .. reply)
     if ok then
         print('[ZoiPop] B1 reply ' .. reply)
     else

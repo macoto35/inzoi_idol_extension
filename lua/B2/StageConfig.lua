@@ -245,8 +245,14 @@ function M.on_lua_message(self, kind, token, content)
     if type(kind) ~= 'string' then kind, token = token, content end
     if type(token) ~= 'string' then return end
     local action, id, stamp = token:match('^(%a+)_(%d+)_(%d+)$')
-    local target, recipients
-    if kind == 'ZoiPop.OpenFanGifts' then
+    local target, recipients, price
+    if kind == 'ZoiPop.GoodsSale' and token:match('^sale_%d+_%d+_probe$') then
+        id, stamp = token:match('^sale_(%d+)_(%d+)_probe$')
+        action = 'probe'
+    elseif kind == 'ZoiPop.GoodsSale' then
+        action, id, stamp, price, recipients = token:match('^(sale)_(%d+)_(%d+)_(%d+)_(%d[%d_]*)$')
+        if not recipients then return end
+    elseif kind == 'ZoiPop.OpenFanGifts' then
         action, id, stamp, recipients = token:match('^(gifts)_(%d+)_(%d+)_(%d[%d_]*)$')
         if not recipients then return end
     elseif kind == 'ZoiPop.ChangeMember' then
@@ -268,6 +274,11 @@ function M.on_lua_message(self, kind, token, content)
         assert(age >= 0 and age <= 3, 'Expired request')
         local actor = inzoi.FB2ControllerSystem.GetPossessEntityId()
         assert(actor and actor.Value == id and inzoi.entity.is_possessed(id), 'Controlled Zoi changed')
+        if action == 'probe' then
+            assert(type(require('GoodsSale').settle) == 'function', 'GoodsSale unavailable')
+            return 'ready'
+        end
+        if action == 'sale' then return require('GoodsSale').settle(actor, tonumber(price), recipients) end
         if recipients then return openFanGifts(actor, recipients) end
         if action == 'vacancy' or action == 'recruit' then
             if not hasVacancy(actor) then return 'full' end

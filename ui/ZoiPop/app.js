@@ -31,6 +31,7 @@
             </section>
             <main id="idol-manage-page"></main>
             <main id="fan-manage-page" style="display:none"></main>
+            <main id="goods-page" style="display:none"></main>
             <nav class="bottom-nav" aria-label="메뉴">
                 <div class="nav-slot nav-idol">
                     <button type="button" class="nav-item" aria-label="아이돌 관리" aria-controls="idol-manage-page" aria-current="page">
@@ -45,7 +46,7 @@
                     <div class="nav-tooltip" aria-hidden="true">팬 관리</div>
                 </div>
                 <div class="nav-slot nav-goods">
-                    <button type="button" class="nav-item" aria-label="굿즈" disabled>
+                    <button type="button" class="nav-item" aria-label="굿즈" aria-controls="goods-page">
                         <img class="nav-icon" src="resources/nav-goods-off.png" alt="">
                     </button>
                     <div class="nav-tooltip" aria-hidden="true">굿즈</div>
@@ -82,6 +83,7 @@
         var target = event && event.target;
         var next = target && target.classList && !target.disabled &&
             (target.classList.contains('concert-button') ||
+             target.id === 'goods-load' ||
              target.classList.contains('confirm-button')) ? target : null;
         if (next === hoveredButton) return;
         if (hoveredButton) hoveredButton.classList.remove('is-hovered');
@@ -231,9 +233,11 @@
     var manage = window.mountZoiPopManage(content.querySelector('#idol-manage-page'), profile,
         setLoading, onPossessed, resumeSwitch, confirmation, closePhoneApp);
     backButton.addEventListener('click', function () {
-        if (!confirmation.isOpen) manage.back();
+        if (!confirmation.isOpen && !goods.busy && !goods.back()) manage.back();
     });
     var fan = window.mountZoiPopFan(content.querySelector('#fan-manage-page'), manage.api);
+    var goods = window.mountZoiPopGoods(content.querySelector('#goods-page'), manage.api, resumeSwitch);
+    var pages = { 'idol-manage-page': manage, 'fan-manage-page': fan, 'goods-page': goods };
     var tabs = content.querySelectorAll('.nav-item[aria-controls]');
     var active = manage;
     var pendingZoi = null;
@@ -253,7 +257,7 @@
     }
 
     async function applySwitch() {
-        if (pendingZoi === null || document.hidden || manage.refreshingOrActing || fan.busy) return;
+        if (pendingZoi === null || document.hidden || manage.refreshingOrActing || fan.busy || goods.busy) return;
         var version = switchVersion;
         var id = pendingZoi;
         if (!id) {
@@ -264,7 +268,7 @@
                 return;
             }
         }
-        if (version !== switchVersion || manage.refreshingOrActing || fan.busy) return;
+        if (version !== switchVersion || manage.refreshingOrActing || fan.busy || goods.busy) return;
         pendingZoi = null;
         if (id !== manage.displayedId) active.refresh(id);
     }
@@ -282,7 +286,8 @@
     profile.button.addEventListener('click', function () { active.refresh(); });
     tabs.forEach(function (tab) {
         tab.addEventListener('click', function () {
-            if (manage.busy || fan.busy || tab.getAttribute('aria-current') === 'page') return;
+            if (manage.busy || fan.busy || goods.busy || tab.getAttribute('aria-current') === 'page') return;
+            goods.back();
             tabs.forEach(function (item) {
                 var selected = tab === item;
                 item.setAttribute('aria-current', selected ? 'page' : 'false');
@@ -291,7 +296,7 @@
                 icon.setAttribute('src', base + (selected ? activeIconSuffix : '-off.png'));
                 content.querySelector('#' + item.getAttribute('aria-controls')).style.display = selected ? '' : 'none';
             });
-            active = tab.getAttribute('aria-controls') === 'fan-manage-page' ? fan : manage;
+            active = pages[tab.getAttribute('aria-controls')];
             active.refresh();
         });
     });

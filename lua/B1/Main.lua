@@ -4,6 +4,7 @@
 
 local M = {}
 local lastRequest
+local lastSale
 local requests = {
     gifts = 'ZoiPop.OpenFanGifts',
     vacancy = 'ZoiPop.CheckVacancy',
@@ -31,6 +32,14 @@ local function readRequest()
         return value:match('(%a+_%d+_%d+_%d+_%d+_%d+)')
     end
     if action == 'practice' or action == 'fanmeeting' or requests[action] then return token end
+end
+
+-- Sales can arrive while a schedule or management request is being processed.
+local function readSale()
+    local ok, message, data = inzoi.cli.execute('uimod.cfg_load mod_id=IdolExtension_6F460B94 section=ZoiPop key=sale')
+    if not ok then return nil end
+    local value = data or message or ''
+    return value:match('(sale_%d+_%d+_probe)') or value:match('(sale_%d+_%d+_%d+_%d[%d_]*)')
 end
 
 local function registerScheduleEvent(action)
@@ -92,6 +101,7 @@ function M.on_begin()
     scheduleRequest = nil
     print('[ZoiPop] B1 stage bridge loaded')
     lastRequest = readRequest()
+    lastSale = readSale()
     registerScheduleEvent('practice')
     registerScheduleEvent('fanmeeting')
     elapsed = 0
@@ -103,6 +113,15 @@ function M.on_tick(selfOrDelta, dt)
     elapsed = elapsed + (dt or selfOrDelta)
     if elapsed < 0.5 then return end
     elapsed = 0
+    local sale = readSale()
+    if sale and sale ~= lastSale then
+        lastSale = sale
+        local id, stamp = sale:match('^sale_(%d+)_(%d+)_')
+        local age = os.time() - math.floor(tonumber(stamp) / 1000)
+        if age >= 0 and age <= 3 then
+            inzoi.message.send_to_sim(tonumber(id), 'ZoiPop.GoodsSale', sale)
+        end
+    end
     local token = readRequest()
     if not token or token == lastRequest then
         if scheduleRequest then advanceSchedule() end
