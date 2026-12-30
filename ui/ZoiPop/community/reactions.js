@@ -2,6 +2,46 @@
 window.ZoiPopReactions = (function () {
     'use strict';
 
+    var englishVoices = {
+        heart: ['HeartRush', 'Wait… |Oh wow… |I can’t handle this! |I’m smiling so hard. |My heart! '],
+        warm: ['CozyCup', 'Eat well!|Get some rest|Health first|Stay warm|You worked hard today'],
+        clue: ['HintHunter', 'Taking notes|Thoughts?|Anyone else pause here?|Waiting for the next post|Rereading the last one'],
+        log: ['CloudArchive', 'Today’s log · |Bubbly update · |Added to the timeline · |For the record · |Daily note · '],
+        loop: ['OnRepeat', 'LOL|There goes my evening|This is why I’m still here|Sorry, future me|Screaming internally'],
+        new: ['FirstLight', 'First week here! |Still learning everyone’s names. |First time posting! |Am I the last to know? |Count me in. '],
+        old: ['DayOne', 'Takes me back|It still feels new|This is why I stayed|Always loved this|Here for the long haul'],
+        cheer: ['StarWave', 'Always on your side!|Rooting for you!|Let’s go together|I’m sticking around|Cheering from afar'],
+        ship: ['DoubleTake', 'One {pair} selfie please|Imagine a {pair} livestream|Manifesting a {pair} unit|Where are my {pair} fans?|Can {pair} do a challenge?'],
+        solo: ['OnePick', 'Only {idol} gets my notifications|Off to watch a {idol} fancam|Waiting for {idol} to go live|Always been a {idol} fan|I need a solo from {idol}'],
+        mom: ['ProudParent', 'So proud of {idol}|You did great, {idol}|Gold star for {idol}|Someone feed {idol} something nice|Follow your dreams, {idol}'],
+        date: ['HeartSkip', 'I’ve rewritten my reply five times|Blushing at my phone again|Let me pretend that was just for me|{idol} keeps raising my standards|Why does this feel like a date?'],
+        deep: ['AllTheFeels', 'Had to walk this off|How did {idol} become such a big part of my life?|Read it twice and teared up twice|I’ll remember this moment|I’m in too deep'],
+        camera: ['FrontRow', 'Need to capture the next stage|Charging my camera already|Counting down to photographing {idol}|What if they look right into my lens?|Packing spare memory cards'],
+        promo: ['FanGuide', 'Sending this to a friend|Ask me for a {idol} starter playlist|This explains why I’m a fan|Bring a friend, it’s more fun|Another post for my introduction thread'],
+        chart: ['ReplayCrew', 'Time to stream!|Did everyone vote?|Let’s get that number one|Anyone need voting help?|Updating my playlist'],
+        wallet: ['EmptyWallet', 'There goes my merch budget|My bank says no|Wasn’t I only buying one?|Hope it lasts until payday|My wallet is a fan too'],
+        late: ['CatchingUp', 'Why didn’t anyone tell me about {idol}?|Reading every old post|Still catching up on videos|So jealous of day one fans|How did I miss this?'],
+        visitor: ['JustPassing', 'Where should a new fan start?|I keep looking up {idol}|You fans are so lucky|I already know all the names|I’m visiting from another fandom'],
+        all: ['WholeTeam', 'Love seeing everyone together|The full lineup is my favorite|One team, one heart|Group live soon please|I can’t pick just one'],
+        style: ['StyleFile', 'Outfit details please|Who styled this?|Saving this look|I need that wardrobe|Color palette of my dreams'],
+        relapse: ['StillHere', 'So much for moving on|I’m hooked again|How could I ever leave?|Back on fan duty|I lasted a day'],
+        return: ['BackAgain', 'Just got back and saw this|What did I miss?|It feels good to be back|Turning alerts back on|I picked a good day to return'],
+        theory: ['PlotTwist', 'Is that a clue?|My theory board is full|Hear me out…|Coincidence? I think not|Saving this for later'],
+        sight: ['CrowdWatch', 'Imagine seeing {idol} in person|Any eyewitnesses here?|I’d freeze on the spot|Hope I get to see them someday|I’d forget how to speak'],
+        jealous: ['GreenEyes', 'Wish that were me|Save me a seat too|I’m a little jealous|Can I join next time?|How do I get an invite?'],
+        switch: ['NewBias', 'My favorite keeps changing|{idol} is winning me over|I thought I had a bias|This team makes choosing impossible|Updating my profile again'],
+        save: ['SnapFolder', 'Saved instantly|My gallery is full|New wallpaper found|Adding this to my favorites|I need more phone storage'],
+        alarm: ['PingSquad', 'Fastest tap of my life|Finally a notification|Beat the alert this time|My favorite sound|Who else came running?'],
+        life: ['NoSleep', 'There goes my bedtime|My homework can wait|So much for productivity|Putting my plans on hold|I was just about to log off'],
+        agency: ['BetterPlans', 'Can the agency share a schedule?|We need clearer updates|More notice next time please|Hope the agency is listening|Give the team time to rest'],
+        bias: ['BiasOnly', 'More screen time for {idol} please|I’m here for {idol}|Waiting for a solo update|Where’s the {idol} cut?|I only noticed {idol}'],
+        tsun: ['SecretFan', 'Fine, I smiled|Not bad, I guess|Okay, you got me|I’m definitely not refreshing|Maybe I’ll read it again'],
+        anti: ['SideEye', 'I’m not convinced|I expected more|Is that really it?|This feels off|I still have questions'],
+        shield: ['SafeSpace', 'Please be kind|Don’t spread rumors|Read the whole thing first|Give them space|No need to pile on'],
+        neutral: ['JustFacts', 'Waiting for more info|Let’s stick to facts|Read the original post|We don’t know everything|Give it some time'],
+        petition: ['FanRequest', 'Can we get more updates?|Please share more details|Could we get a Q&A?|Fans have questions|Hope someone sees our requests']
+    };
+
     var voices = [
         ['heart', '심장주의보 입꼬리고장 솜사탕단 최애가세상 우주최강', '하 진짜… |잠깐만요 ㅠㅠ |아 어떡해 |나 지금 너무 행복해 |오늘도 심장아 버텨… '],
         ['warm', '따뜻한차 물한모금 든든한편 포근한밤 잘자요', '밥도 잘 챙겨 먹길!|오늘은 푹 쉬자|늘 건강이 먼저야|따뜻하게 입고 다녀요|오늘도 고생했어'],
@@ -97,7 +137,7 @@ window.ZoiPopReactions = (function () {
             boost('tsun anti shield', controversy ? 18 : source.falling ? 13 : 8);
             boost('neutral petition', controversy ? 17 : 5);
         }
-        if (source.afterBreak || /오랜만|오랫만|간만에|잘\s*지냈/.test(input)) boost('alarm warm return', 22);
+        if (source.afterBreak || /오랜만|오랫만|간만에|잘\s*지냈|been a while|long time/i.test(input)) boost('alarm warm return', 22);
         if (/비밀|스포|힌트|떡밥|쉿|spoiler/i.test(input)) boost('clue theory', 24);
         if (/사랑|보고\s*싶|고마|감사|love/i.test(input)) boost('heart deep date', 12);
         if (/새벽|밤늦|잘\s*자|굿밤|goodnight/i.test(input)) boost('life warm', 13);
@@ -155,7 +195,8 @@ window.ZoiPopReactions = (function () {
             var recalling = n === 1 && storyteller;
             var voice = recalling ? storyteller : draw(available, pick);
             var member = pick(5);
-            var phrases = voice[2].split('|');
+            var english = ZoiPopI18n.isEnglish && englishVoices[voice[0]];
+            var phrases = (english ? english[1] : voice[2]).split('|');
             var phrase;
             for (var attempt = 0; attempt < phrases.length; attempt++) {
                 phrase = phrases[member].replace(/\{idol\}|\{pair\}/g, function (key) {
@@ -175,7 +216,7 @@ window.ZoiPopReactions = (function () {
             if (recalling) {
                 var memoryIndex = voice[0] === 'log' ? 0 : voice[0] === 'old' ? 1 : 2;
                 text = source.memory[memoryIndex];
-                if (voice[0] === 'mom') text += '\n우리 ' + idol + ' 정말 많이 컸다.';
+                if (voice[0] === 'mom') text += ZoiPopI18n.isEnglish ? '\nLook how far ' + idol + ' has come!' : '\n우리 ' + idol + ' 정말 많이 컸다.';
             }
             else if (sensitive) text = n > 0 && ['neutral', 'shield'].indexOf(voice[0]) >= 0 ? phrase : line;
             else if (concern && ['warm', 'cheer', 'mom'].indexOf(voice[0]) < 0) text = line;
@@ -187,7 +228,8 @@ window.ZoiPopReactions = (function () {
             recent.length = Math.min(recent.length, 4);
             var likes = pick(6 + Math.floor(Math.sqrt(reach) * 3));
             posts.push({
-                name: voice[1].split(' ')[member], handle: '@' + voice[0] + '_0' + (member + 1),
+                name: english ? english[0] + (member + 1) : voice[1].split(' ')[member],
+                handle: '@' + voice[0] + '_0' + (member + 1),
                 text: text,
                 minute: source.minute + n * n * 2 + n * 3,
                 likes: likes, shares: pick(1 + Math.ceil(likes / 3)), replies: pick(1 + Math.ceil(likes / 5))

@@ -1,7 +1,7 @@
 window.mountZoiPopCommunity = function (main, api) {
     'use strict';
 
-    main.innerHTML = '<h2 class="community-title">팬 커뮤</h2>' +
+    main.innerHTML = '<h2 class="community-title">' + ZoiPopText('팬 커뮤') + '</h2>' +
         '<div class="community-status" role="status"></div><div class="community-list"></div>';
     var status = main.querySelector('.community-status');
     var list = main.querySelector('.community-list');
@@ -36,16 +36,16 @@ window.mountZoiPopCommunity = function (main, api) {
                 token = 'communitycache_' + id + '_' + Date.now();
                 reply = await api.sendRequest(token, 2400);
             }
-            if (!reply) throw new Error('Lua 응답이 없어요. ModKit에서 스크립트 프리뷰를 시작하거나 다시 로드해 주세요.');
+            if (!reply) throw new Error(ZoiPopText('Lua 응답이 없어요. ModKit에서 스크립트 프리뷰를 시작하거나 다시 로드해 주세요.'));
             var raw = reply.slice(token.length + 1);
-            if (raw === 'failed') throw new Error('Lua에서 버블리 게시글을 읽지 못했어요.');
+            if (raw === 'failed') throw new Error(ZoiPopText('Lua에서 버블리 게시글을 읽지 못했어요.'));
             try {
                 feeds = JSON.parse(raw);
             } catch (error) {
-                throw new Error('버블리 응답 형식을 읽지 못했어요.');
+                throw new Error(ZoiPopText('버블리 응답 형식을 읽지 못했어요.'));
             }
         }
-        if (!Array.isArray(feeds)) throw new Error('버블리 목록 확인 실패');
+        if (!Array.isArray(feeds)) throw new Error(ZoiPopText('버블리 목록 확인 실패'));
         var followers = field(fame, 'SNSFollowerCount'); // sNSFollowerCount in UE reflection
         if (followers == null) followers = fame.snsFollowerCount;
         if (followers == null) followers = field(fame, 'FameFollower');
@@ -96,7 +96,7 @@ window.mountZoiPopCommunity = function (main, api) {
         var text = feed.body || localized(title) || localized(body) || tags;
         feed.description = [text, tags, localized(body)].join(' ');
         feed.context = [feed.description, feed.activity, keys.join(' ')].join(' ');
-        return text || (feed.photo ? '' : '새로운 활동 소식');
+        return text || (feed.photo ? '' : ZoiPopText('새로운 활동 소식'));
     }
 
     function flatten(groups) {
@@ -117,7 +117,7 @@ window.mountZoiPopCommunity = function (main, api) {
         var recent = saved.slice(0, 4).map(function (row) { return row.post.text; });
         var team = api.activeTeam;
         var names = team && team.memberNames || {};
-        var idol = names[api.currentId] || '최애';
+        var idol = names[api.currentId] || ZoiPopText('최애');
         var partners = team ? team.ids.filter(function (id) {
             return id !== api.currentId && names[id];
         }).map(function (id) { return names[id]; }) : [];
@@ -190,15 +190,15 @@ window.mountZoiPopCommunity = function (main, api) {
 
     function timeLabel(post) {
         var age = Math.max(0, now - post.minute);
-        return age >= 1440 ? Math.floor(age / 1440) + '일 전' :
-            age >= 60 ? Math.floor(age / 60) + '시간 전' : age ? age + '분 전' : '방금';
+        return age >= 1440 ? Math.floor(age / 1440) + ZoiPopText('일 전') :
+            age >= 60 ? Math.floor(age / 60) + ZoiPopText('시간 전') : age ? age + ZoiPopText('분 전') : ZoiPopText('방금');
     }
 
     // Keep the original save and Bubbly text intact, including pre-update fan posts.
     function displayText(text) {
-        return text.replace(/📷|📸/g, '[사진]').replace(/🤍|💙|❤|♥|♡/g, '[하트]')
-            .replace(/📌/g, '[공지]').replace(/📝/g, '[기록]').replace(/⭐|🌟|:star:/g, '[별]')
-            .replace(/[\uD83C-\uD83E][\uDC00-\uDFFF]|[\u2600-\u27BF]/g, '[이모지]')
+        return text.replace(/📷|📸/g, ZoiPopText('[사진]')).replace(/🤍|💙|❤|♥|♡/g, ZoiPopText('[하트]'))
+            .replace(/📌/g, ZoiPopText('[공지]')).replace(/📝/g, ZoiPopText('[기록]')).replace(/⭐|🌟|:star:/g, ZoiPopText('[별]'))
+            .replace(/[\uD83C-\uD83E][\uDC00-\uDFFF]|[\u2600-\u27BF]/g, ZoiPopText('[이모지]'))
             .replace(/[\uFE0E\uFE0F\u200D]/g, '');
     }
 
@@ -212,17 +212,17 @@ window.mountZoiPopCommunity = function (main, api) {
         row.time = add(header, 'span', 'post-time', timeLabel(post));
         add(card, 'div', 'post-body', displayText(post.text));
         var quote = add(card, 'div', 'post-quote', '');
-        add(quote, 'div', 'quote-title', '버블리' + (source.photo ? '  ·  사진 첨부' : ''));
+        add(quote, 'div', 'quote-title', ZoiPopText('버블리') + (source.photo ? ZoiPopText('  ·  사진 첨부') : ''));
         if (source.quote) add(quote, 'div', 'quote-text', displayText(source.quote));
         var actions = add(card, 'div', 'post-actions', '');
-        add(actions, 'span', '', '댓글 ' + post.replies);
-        add(actions, 'span', '', '공유 ' + post.shares);
+        add(actions, 'span', '', ZoiPopText('댓글 ') + post.replies);
+        add(actions, 'span', '', ZoiPopText('공유 ') + post.shares);
         var like = add(actions, 'button', 'post-like', '');
         like.type = 'button';
         var likeLabel = add(like, 'span', 'post-like-label', '');
         function update() {
             like.setAttribute('aria-pressed', String(!!post.liked));
-            var label = post.liked ? '좋아요 취소' : '좋아요';
+            var label = post.liked ? ZoiPopText('좋아요 취소') : ZoiPopText('좋아요');
             likeLabel.textContent = label + ' ' + (post.likes + (post.liked ? 1 : 0));
             like.setAttribute('aria-label', label);
         }
@@ -238,14 +238,14 @@ window.mountZoiPopCommunity = function (main, api) {
         var top = main.scrollTop;
         list.innerHTML = '';
         rows.filter(function (row) { return now == null || row.post.minute <= now; }).forEach(renderPost);
-        setStatus(message || (list.firstChild ? '' : '버블리에 소식을 올리면 여기에 팬들의 반응이 모여요.'));
+        setStatus(message || (list.firstChild ? '' : ZoiPopText('버블리에 소식을 올리면 여기에 팬들의 반응이 모여요.')));
         main.scrollTop = top;
     }
 
     async function clock() {
         var time = await api.cli('environment.get_time');
         var value = time.day * 1440 + time.hour * 60 + Number(time.minute);
-        if (!Number.isSafeInteger(value)) throw new Error('게임 시간 확인 실패');
+        if (!Number.isSafeInteger(value)) throw new Error(ZoiPopText('게임 시간 확인 실패'));
         return value;
     }
 
@@ -283,7 +283,7 @@ window.mountZoiPopCommunity = function (main, api) {
         var request = version;
         loading = true;
         list.innerHTML = '';
-        setStatus('팬들의 글을 불러오는 중…');
+        setStatus(ZoiPopText('팬들의 글을 불러오는 중…'));
         await api.refresh(entityId);
         if (request !== version) return;
         var id = api.currentId;
@@ -295,38 +295,38 @@ window.mountZoiPopCommunity = function (main, api) {
         rows = [];
         if (!id) {
             loading = false;
-            setStatus('아이돌 조이를 선택해 주세요.');
+            setStatus(ZoiPopText('아이돌 조이를 선택해 주세요.'));
             return;
         }
         var store = wf.state.community || (wf.state.community = {});
         var groups = store[id] || [];
         rows = flatten(groups);
-        var step = '게임 시간 확인';
+        var step = ZoiPopText('게임 시간 확인');
         try {
             var minute = await clock();
             if (request !== version) return;
             now = minute;
             render();
-            step = '버블리 조회';
+            step = ZoiPopText('버블리 조회');
             var data = await readFeeds(id);
-            step = '팬 반응 생성';
+            step = ZoiPopText('팬 반응 생성');
             var next = await merge(groups, data, minute, request);
             if (request !== version || id !== api.currentId) return;
-            step = '팬 게시글 저장';
+            step = ZoiPopText('팬 게시글 저장');
             store[id] = next;
             if (encodeURIComponent(JSON.stringify(wf.state)).replace(/%../g, '.').length > 990000) {
                 store[id] = groups;
-                render('저장 공간이 부족해 새 글을 저장하지 못했어요.');
+                render(ZoiPopText('저장 공간이 부족해 새 글을 저장하지 못했어요.'));
                 return;
             }
             rows = flatten(next);
-            step = '팬 게시글 표시';
+            step = ZoiPopText('팬 게시글 표시');
             render();
         } catch (error) {
             if (request === version) {
                 var reason = api.errorText(error);
                 console.warn('[ZoiPop] 팬 커뮤 ' + step + ' 실패', reason);
-                render(step + ' 실패 · ' + reason.slice(0, 150));
+                render(step + ZoiPopText(' 실패 · ') + reason.slice(0, 150));
             }
         } finally {
             if (request === version) {

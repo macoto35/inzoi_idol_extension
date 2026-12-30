@@ -3,6 +3,8 @@ window.ZoiPopManageSections = {};
 window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onIdle, confirmation, closePhoneApp) {
     'use strict';
 
+    var cli = ZoiPopI18n.cli;
+    var decodePayload = ZoiPopI18n.decodePayload;
     var currentId = null;
     var displayedId = null;
     var loading = false;
@@ -59,30 +61,6 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
     var members = sections.teamMembers.mount(main, api);
     var danger = sections.dangerZone.mount(main, api);
 
-    function decodePayload(value) {
-        if (typeof value !== 'string' || !/^\s*[\[{]/.test(value)) return value;
-        try {
-            return JSON.parse(value);
-        } catch (error) {
-            // Some game messages start with a bracket but contain plain text.
-            return value;
-        }
-    }
-
-    async function cli(command, params) {
-        var response = decodePayload(await inzoi.cli.execute(command, params || {}));
-        if (response && response.success === false) {
-            throw new Error(response.errorMessage || response.message || command + ' 실패');
-        }
-        if (response && response.success === true) {
-            var payload = response.data !== undefined ? response.data : response.result;
-            if (payload != null) return decodePayload(payload);
-            var message = decodePayload(response.message);
-            if (message && typeof message === 'object') return message;
-        }
-        return response;
-    }
-
     function showNotice(section, message, kind) {
         var noticeEl = main.parentNode.querySelector('#' + section + '-notice');
         noticeEl.textContent = message;
@@ -91,7 +69,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
 
     function errorText(error) {
         if (error && typeof error.message === 'string') return error.message;
-        return String(error || '알 수 없는 오류');
+        return String(error || ZoiPopText('알 수 없는 오류'));
     }
 
     function idValue(value) {
@@ -111,7 +89,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         }
 
         console.error('[ZoiPop] entity.get_possessed returned no valid entity ID:', possessed);
-        throw new Error('현재 조이 ID를 확인할 수 없습니다. 조이를 선택한 뒤 새로고침해 주세요.');
+        throw new Error(ZoiPopText('현재 조이 ID를 확인할 수 없습니다. 조이를 선택한 뒤 새로고침해 주세요.'));
     }
 
     async function readCurrentCharacter(entityId) {
@@ -168,14 +146,14 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
     async function readTeamInfo(entityId) {
         var component = await cli('entity.reflect', { entity_id: entityId, component: 'FB2CareerComponent' });
         var idolSlot = getIdolSlot(component);
-        if (!idolSlot) return { supported: false, error: '현재 선택된 조이에게 아이돌 커리어가 없습니다.' };
+        if (!idolSlot) return { supported: false, error: ZoiPopText('현재 선택된 조이에게 아이돌 커리어가 없습니다.') };
 
         var careerEntityId = idValue(idolSlot.careerEntityId || idolSlot.CareerEntityId);
-        if (!(careerEntityId > 0)) throw new Error('아이돌 커리어의 팀 데이터 ID를 찾을 수 없습니다.');
+        if (!(careerEntityId > 0)) throw new Error(ZoiPopText('아이돌 커리어의 팀 데이터 ID를 찾을 수 없습니다.'));
 
         var career = await cli('entity.reflect', { entity_id: careerEntityId });
         var team = getTeam(career, entityId);
-        if (!team) throw new Error('현재 선택된 조이가 속한 팀을 커리어 데이터에서 찾을 수 없습니다.');
+        if (!team) throw new Error(ZoiPopText('현재 선택된 조이가 속한 팀을 커리어 데이터에서 찾을 수 없습니다.'));
 
         var stageId = idValue(team.stageEventId || team.StageEventId);
         return {
@@ -232,7 +210,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
             var actor = await readCurrentCharacter(entityId);
             currentId = actor.entityId;
             displayedId = actor.entityId;
-            profile.render(actor.character, '팀 정보 확인 중');
+            profile.render(actor.character, ZoiPopText('팀 정보 확인 중'));
             var team;
             try {
                 team = await readTeamInfo(currentId);
@@ -240,7 +218,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
                 // Team reflection is optional. The native command checks eligibility.
                 team = { error: errorText(error) };
             }
-            var activeName = profile.render(actor.character, team.teamName || '팀 정보 확인 불가', currentId === team.leaderId);
+            var activeName = profile.render(actor.character, team.teamName || ZoiPopText('팀 정보 확인 불가'), currentId === team.leaderId);
             var stats = profile.loadStats(currentId, team, api).catch(function (error) {
                 console.warn('[ZoiPop] 프로필 정보 조회 실패', error);
             });
@@ -250,7 +228,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
             if (team.supported === false) currentId = null;
             showNotice('profile', team.error || actor.error || '', team.error ? 'error' : '');
         } catch (error) {
-            if (!currentId) profile.render(null, '팀 정보 확인 불가');
+            if (!currentId) profile.render(null, ZoiPopText('팀 정보 확인 불가'));
             currentId = null;
             members.error();
             concert.error();
@@ -293,7 +271,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         var sale = token.indexOf('sale_') === 0;
         var directCommunity = token.indexOf('community_') === 0;
         if (directCommunity && !replyEvents) return null;
-        if (sale ? pendingSale : pendingReply) throw new Error('이전 요청이 처리 중입니다.');
+        if (sale ? pendingSale : pendingReply) throw new Error(ZoiPopText('이전 요청이 처리 중입니다.'));
         var timer;
         var pending;
         var result = new Promise(function (resolve) {
@@ -349,13 +327,13 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         if (!beginAction()) return;
         var section = options.section || action;
         try {
-            showNotice(section, title + ' 요청 중입니다.', '');
+            showNotice(section, title + ZoiPopText(' 요청 중입니다.'), '');
             var actor = await readCurrentCharacter();
-            if (actor.entityId !== currentId) throw new Error('조이가 변경되었습니다. 새로고침해 주세요.');
+            if (actor.entityId !== currentId) throw new Error(ZoiPopText('조이가 변경되었습니다. 새로고침해 주세요.'));
             if (options.requiresTeam) {
                 var team = await readTeamInfo(currentId);
                 if (!activeTeam || team.careerId !== activeTeam.careerId || team.teamId !== activeTeam.teamId)
-                    throw new Error('활동 팀이 변경되었습니다. 새로고침해 주세요.');
+                    throw new Error(ZoiPopText('활동 팀이 변경되었습니다. 새로고침해 주세요.'));
             }
             var token = action + '_' + currentId + '_' + Date.now();
             if (options.closeImmediately) {
@@ -368,7 +346,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
                 showNotice(section, '', '');
                 return;
             }
-            if (value === token + '_failed') throw new Error(title + ' 호출 실패. ZoiPop Lua 로그를 확인해 주세요.');
+            if (value === token + '_failed') throw new Error(title + ZoiPopText(' 호출 실패. ZoiPop Lua 로그를 확인해 주세요.'));
             var dispatched = value === token + '_sent';
             if (options.verify) {
                 // Dispatch precedes replication of the team change to the client.
@@ -382,7 +360,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
                     if (action === 'disband' && api.onTeamDisbanded) api.onTeamDisbanded(team);
                     activeTeam = null;
                     currentId = null;
-                    showNotice(section, title + ' 처리가 완료되었습니다.', '');
+                    showNotice(section, title + ZoiPopText(' 처리가 완료되었습니다.'), '');
                     returnToPhoneHome(section);
                     return;
                 }
@@ -399,14 +377,14 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
                     }
                 }
                 if (dispatched) {
-                    showNotice(section, title + ' 요청을 보냈습니다.', '');
+                    showNotice(section, title + ZoiPopText(' 요청을 보냈습니다.'), '');
                     returnToPhoneHome(section);
                     return;
                 }
             }
             if (options.timeout) throw new Error(options.timeout(dispatched));
             console.warn('[ZoiPop] Lua 응답을 확인하지 못했습니다.', token);
-            showNotice(section, title + '이 열리지 않았다면 새로고침한 뒤 다시 시도해 주세요.', '');
+            showNotice(section, title + ZoiPopText('이 열리지 않았다면 새로고침한 뒤 다시 시도해 주세요.'), '');
         } catch (error) {
             showNotice(section, errorText(error), 'error');
         } finally {
@@ -416,7 +394,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
 
     function returnToPhoneHome(section) {
         if (typeof engine === 'undefined' || typeof engine.call !== 'function') {
-            showNotice(section, '휴대폰 홈으로 돌아가는 게임 UI 연결을 사용할 수 없습니다.', 'error');
+            showNotice(section, ZoiPopText('휴대폰 홈으로 돌아가는 게임 UI 연결을 사용할 수 없습니다.'), 'error');
             return;
         }
         closePhoneApp();

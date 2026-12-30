@@ -1,17 +1,17 @@
 window.ZoiPopManageSections.dangerZone = {
-    html: `
+    get html() { return `
         <section class="schedule-card">
             <button class="section-head" type="button" aria-expanded="true" aria-controls="danger-body">
                 <span class="section-title">Danger zone</span>
                 <span class="section-indicator" aria-hidden="true">&#8722;</span>
             </button>
             <div id="danger-body">
-                <button class="concert-button" id="retire-button" type="button" disabled>나만 은퇴하기</button>
-                <button class="concert-button" id="team-disband-event-button" type="button" disabled>팀 해체하기</button>
+                <button class="concert-button" id="retire-button" type="button" disabled>${ZoiPopText('나만 은퇴하기')}</button>
+                <button class="concert-button" id="team-disband-event-button" type="button" disabled>${ZoiPopText('팀 해체하기')}</button>
                 <div class="notice" id="danger-notice" role="status" aria-live="polite"></div>
             </div>
         </section>
-    `,
+    `; },
     mount: function (main, api) {
         'use strict';
 
@@ -19,10 +19,10 @@ window.ZoiPopManageSections.dangerZone = {
         var disbandButton = main.querySelector('#team-disband-event-button');
 
         retireButton.addEventListener('click', function () {
-            confirmAction('retire', '개인 은퇴', '정말로 나 혼자서만 은퇴하시겠습니까?');
+            confirmAction('retire', ZoiPopText('개인 은퇴'), ZoiPopText('정말로 나 혼자서만 은퇴하시겠습니까?'));
         });
         disbandButton.addEventListener('click', function () {
-            confirmAction('disband', '팀 해체', '정말로 팀을 해체 하시겠습니까?');
+            confirmAction('disband', ZoiPopText('팀 해체'), ZoiPopText('정말로 팀을 해체 하시겠습니까?'));
         });
 
         function confirmAction(action, title, message) {
@@ -32,8 +32,8 @@ window.ZoiPopManageSections.dangerZone = {
                     requiresTeam: true,
                     verify: teamActionApplied,
                     timeout: function (dispatched) {
-                        return dispatched ? title + ' 요청 후 팀 변경이 확인되지 않았습니다. 새로고침해 주세요.' :
-                            title + ' 처리 결과를 확인하지 못했습니다. 새로고침해서 팀 상태를 확인해 주세요.';
+                        return dispatched ? title + ZoiPopText(' 요청 후 팀 변경이 확인되지 않았습니다. 새로고침해 주세요.') :
+                            title + ZoiPopText(' 처리 결과를 확인하지 못했습니다. 새로고침해서 팀 상태를 확인해 주세요.');
                     }
                 });
             });
