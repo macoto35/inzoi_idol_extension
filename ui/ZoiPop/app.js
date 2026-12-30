@@ -129,15 +129,10 @@
             var grade = last.grade === undefined ? last.Grade : last.grade;
             var ranks = ['', 'F', 'C', 'B', 'A', 'S'];
             var rank = ranks[grade] || String(grade).split('::').pop();
-            return ranks.indexOf(rank) > 0 ? rank + '랭크' : '';
+            return ranks.indexOf(rank) > 0 ? rank : '';
         }
 
-        var statsRequest = 0;
-        async function loadStats(entityId, team, api) {
-            var request = ++statsRequest;
-            statsEl.textContent = '명성: —, 평판: —';
-            if (!entityId) return;
-            var ids = team.supported ? team.ids : [entityId];
+        async function teamStats(ids, records, api) {
             var components = ids.map(function (id) {
                 return api.cli('entity.reflect', { entity_id: id, component: 'FB2FameComponent' })
                     .catch(function (error) {
@@ -147,7 +142,6 @@
             });
             var assets = await loadPolicies(api);
             var members = await Promise.all(components);
-            if (request !== statsRequest) return;
             var fame = assets[0] || {};
             var career = assets[1] || {};
             // ModKit defaults for builds where data.asset_get is unavailable.
@@ -164,6 +158,26 @@
                     ? (points - starts[level]) / (starts[level + 1] - starts[level]) : 0;
                 return { level: level, score: (level + progress).toFixed(1) };
             });
+            var tier = null;
+            if (levels.length && levels.every(Boolean)) {
+                var average = levels.reduce(function (sum, item) { return sum + item.level; }, 0) / levels.length;
+                tier = average >= (career.idolTeamTierFirstThreshold || 4) ? 1
+                    : average >= (career.idolTeamTierSecondThreshold || 2) ? 2 : 3;
+            }
+            return { members: members, levels: levels, fame: fame, tier: tier, rank: stageRank(records) };
+        }
+
+        var statsRequest = 0;
+        async function loadStats(entityId, team, api) {
+            var request = ++statsRequest;
+            statsEl.textContent = '명성: —, 평판: —';
+            if (!entityId) return;
+            var ids = team.supported ? team.ids : [entityId];
+            var stats = await teamStats(ids, team.performanceRecords, api);
+            if (request !== statsRequest) return;
+            var fame = stats.fame;
+            var members = stats.members;
+            var levels = stats.levels;
             var index = ids.indexOf(entityId);
             var actor = members[index] || {};
             var rep = actor.reputationPoint === undefined ? actor.ReputationPoint : actor.reputationPoint;
@@ -178,13 +192,8 @@
             statsEl.textContent = '명성: ' + (levels[index] ? levels[index].score : '—') + ', 평판: ' + standing;
             if (!team.supported) return;
             var labels = [];
-            if (levels.length && levels.every(Boolean)) {
-                var average = levels.reduce(function (sum, item) { return sum + item.level; }, 0) / levels.length;
-                labels.push(average >= (career.idolTeamTierFirstThreshold || 4) ? '1군'
-                    : average >= (career.idolTeamTierSecondThreshold || 2) ? '2군' : '3군');
-            }
-            var rank = stageRank(team.performanceRecords);
-            if (rank) labels.push(rank);
+            if (stats.tier) labels.push(stats.tier + '군');
+            if (stats.rank) labels.push(stats.rank + '랭크');
             teamEl.textContent = team.teamName + (labels.length ? ' (' + labels.join(' ') + ')' : '');
         }
 
@@ -196,7 +205,7 @@
             return displayName;
         }
 
-        return { button: button, render: renderCharacter, loadStats: loadStats, teamName: getTeamDisplayName };
+        return { button: button, render: renderCharacter, loadStats: loadStats, teamStats: teamStats, teamName: getTeamDisplayName };
     }
 
     var root = wf.root;

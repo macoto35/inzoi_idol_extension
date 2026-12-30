@@ -11,7 +11,8 @@ window.createZoiPopSales = function (api, onChange) {
         other:      { name: '기타 굿즈', custom: true }
     };
     var hours = [8, 10, 12, 14, 16];
-    var firstChance = 10;
+    var firstChance = { 1: 45, 2: 20, 3: 5 };
+    var rankBonus = { S: 15, A: 8, B: 3, C: 0, F: -8 };
     var increase = 5;
     var duration = 72 * 60;
     var now = 0;
@@ -112,7 +113,7 @@ window.createZoiPopSales = function (api, onChange) {
                 return [];
             }
             var ids = team.memberIds || team.MemberIds;
-            return ids && ids.map(api.idValue);
+            return ids && { ids: ids.map(api.idValue), records: team.performanceRecords || team.PerformanceRecords };
         }
         // The career may remove the team row entirely after disbanding.
         item.ended = true;
@@ -264,6 +265,38 @@ window.createZoiPopSales = function (api, onChange) {
         return 'household';
     }
 
+    function recordSale(store, slot, price) {
+        var day = Math.floor(slot / hours.length);
+        if (!store.dailySales) store.dailySales = {};
+        var total = store.dailySales[day] || { count: 0, amount: 0 };
+        total.count++;
+        total.amount += price;
+        store.dailySales[day] = total;
+    }
+
+    function reportSales(store) {
+        if (!store.dailySales) return;
+        var count = 0;
+        var amount = 0;
+        var today = Math.floor(now / 1440);
+        if (now % 1440 < hours[hours.length - 1] * 60 || store.lastReportDay === today) return;
+        // Include late confirmations in the next report without blocking other teams.
+        var current = true;
+        Object.keys(store.dailySales).forEach(function (day) {
+            if (+day > today) return;
+            if (+day !== today) current = false;
+            count += store.dailySales[day].count;
+            amount += store.dailySales[day].amount;
+            delete store.dailySales[day];
+        });
+        if (!count) return;
+        store.lastReportDay = today;
+        api.cli('toast.show', {
+            message: (current ? '오늘의 굿즈 판매 정산' : '굿즈 판매 정산') + ' · 총 ' + count + '개 판매  +M\u0336 ' + amount,
+            lifetime: 5
+        }).catch(function (e) { console.warn('[ZoiPop] 판매 정산 알림 실패', e); });
+    }
+
     async function settle(store, item, ids, slot) {
         var actor = await api.getPossessedEntityId();
         if (store !== state() || store.items.indexOf(item) < 0 || item.ended) return false;
@@ -276,26 +309,21 @@ window.createZoiPopSales = function (api, onChange) {
                 throw new Error('조이 또는 팀이 변경되어 정산을 취소했습니다.');
             }
             dispatched = true;
-            var toast = route === 'household';
-            if (toast) {
+            if (route === 'household') {
                 // Every recipient shares this household. Credit the total exactly once.
                 await api.cli('currency.add_money', { amount: item.price });
             } else {
                 lastStamp = Math.max(Date.now(), lastStamp + 1);
                 var token = ['sale', actor, lastStamp, item.price].concat(ids).join('_');
                 var reply = await api.sendRequest(token, 4500);
-                toast = reply === token + '_toast';
-                if (!toast && reply !== token + '_sent') {
+                if (reply !== token + '_toast' && reply !== token + '_sent') {
                     throw new Error(reply === token + '_failed' ? 'Lua 정산 실패' : 'Lua 정산 응답 없음');
                 }
             }
             if (store !== state()) return false;
             item.sold++;
             delete item.warning;
-            if (toast) {
-                api.cli('toast.show', { message: item.title + ' 1개 판매  +M\u0336 ' + item.price, lifetime: 5 })
-                    .catch(function (e) { console.warn('[ZoiPop] 판매 알림 실패', e); });
-            }
+            recordSale(store, slot, item.price);
             await applySaleBuff(store, item, ids);
             return true;
         } catch (error) {
@@ -313,7 +341,8 @@ window.createZoiPopSales = function (api, onChange) {
         var active = store.items.some(function (item) {
             return !item.ended && (item.expires === null || now < item.expires || item.lastSlot < lastSlot(item.expires - 1));
         });
-        if (!active && !Object.keys(store.emotions).length) return;
+        if (!active && !Object.keys(store.emotions).length &&
+            (!store.dailySales || !Object.keys(store.dailySales).length)) return;
         running = true;
         try {
             var clock = await api.cli('environment.get_time');
@@ -322,34 +351,41 @@ window.createZoiPopSales = function (api, onChange) {
             if (clock.paused) return;
             await expireEmotions(store);
             var cache = {};
+            var teams = {};
             var items = store.items.slice();
             for (var i = 0; i < items.length && store === state(); i++) {
                 var item = items[i];
                 var end = lastSlot(item.expires === null ? now : Math.min(now, item.expires - 1));
                 if (item.ended || item.lastSlot >= end) continue;
-                var members;
+                var key = item.careerId + '_' + item.teamId;
+                var team;
                 try {
-                    members = await roster(item, cache);
+                    team = await roster(item, cache);
                 } catch (error) {
                     // An unavailable career must not stop other teams' sales.
                     cache[item.careerId] = null;
                     console.warn('[ZoiPop] 판매 팀 조회 실패', error);
                     continue;
                 }
-                if (!members || item.ended || store !== state() || store.items.indexOf(item) < 0) continue;
-                var ids = recipients(item, members);
-                latestRosters[item.careerId + '_' + item.teamId] = members;
+                if (!team || item.ended || store !== state() || store.items.indexOf(item) < 0) continue;
+                var ids = recipients(item, team.ids);
+                latestRosters[key] = team.ids;
                 if (!ids.length) {
                     item.lastSlot = end;
                     continue;
                 }
+                if (!teams[key]) teams[key] = await api.teamStats(team.ids, team.records, api);
+                var stats = teams[key];
+                if (!stats.tier) continue;
+                var base = firstChance[stats.tier] + (rankBonus[stats.rank] || 0);
                 while (!item.ended && item.lastSlot < end && store === state() && store.items.indexOf(item) >= 0) {
                     var slot = item.lastSlot + 1;
-                    var chance = firstChance + (slot % hours.length) * increase;
+                    var chance = Math.max(5, Math.min(95, base + (slot % hours.length) * increase));
                     if (Math.random() * 100 >= chance) item.lastSlot = slot;
                     else if (!await settle(store, item, ids, slot)) break;
                 }
             }
+            if (store === state()) reportSales(store);
             previousError = '';
         } catch (error) {
             if (previousError !== String(error)) console.warn('[ZoiPop] 판매 처리 실패', error);
