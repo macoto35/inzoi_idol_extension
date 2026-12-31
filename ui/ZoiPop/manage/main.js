@@ -44,6 +44,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         get activeTeam() { return activeTeam; },
         teamNotice: teamNotice,
         cli: cli,
+        windowConfig: windowConfig,
         idValue: idValue,
         teamEntries: teamEntries,
         teamStats: profile.teamStats,

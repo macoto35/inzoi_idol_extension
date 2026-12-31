@@ -252,7 +252,10 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
         root.classList.remove('phone-closing');
         root.classList.add('phone-opening');
         watchPhone();
-        active.refresh();
+        var page = active;
+        Promise.resolve(page.refresh()).then(function () {
+            if (page !== community && active !== community) return community.onAppOpen();
+        });
     }
 
     function closePhoneApp() {

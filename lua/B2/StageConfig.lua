@@ -50,6 +50,7 @@ end
 
 local function communityFeeds(owner, id)
     local ok, feeds = pcall(function()
+        if not owner then return nil end
         local fame = owner:GetComponent(inzoi.EB2ComponentType.Fame)
         return fame:GetMyFeeds()
     end)
@@ -279,11 +280,15 @@ function M.on_lua_message(self, kind, token, content)
     if type(token) ~= 'string' then return end
     local action, id, stamp = token:match('^(%a+)_(%d+)_(%d+)$')
     local target, recipients, price
+    if kind == 'ZoiPop.Community' and not action then
+        action, id, stamp, target = token:match('^(%a+)_(%d+)_(%d+)_(%d+)$')
+    end
     if kind == 'ZoiPop.Community' and (action == 'community' or action == 'communitycache') then
         id = tonumber(id)
         if id ~= self.zoiId or not inzoi.entity.is_possessed(id) or token == lastToken then return end
         lastToken = token
-        local ok, result = pcall(communityFeeds, self.owner, id)
+        -- Route through the possessed Zoi. Other authors come from the public SNS list.
+        local ok, result = pcall(communityFeeds, not target and self.owner or nil, tonumber(target) or id)
         if not ok then print('[ZoiPop] Community read failed: ' .. tostring(result)) end
         local value = token .. '_' .. (ok and result or 'failed')
         if action == 'communitycache' then

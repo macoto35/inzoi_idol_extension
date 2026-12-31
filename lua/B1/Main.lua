@@ -27,6 +27,9 @@ local function readRequest()
     if not ok then return nil end
     local value = data or message or ''
     local token, action = value:match('((%a+)_%d+_%d+)')
+    if action == 'community' or action == 'communitycache' then
+        return value:match('(' .. action .. '_%d+_%d+_%d+)') or token
+    end
     if action == 'gifts' then
         return value:match('(gifts_%d+_%d+_%d[%d_]*)')
     end
