@@ -15,12 +15,17 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
     var replyEvents = false;
 
     var sections = window.ZoiPopManageSections;
+    var teamNotice = '<div class="team-required" role="status" style="display:none">' +
+        ZoiPopText('아이돌 팀에 소속되어 있어야 볼 수 있습니다.') + '</div>';
     main.innerHTML = `
+        ${teamNotice}
+        <div class="team-sections" style="display:none">
         ${sections.concert.html}
         ${sections.practiceSchedule.html}
         ${sections.teamNameChange.html}
         ${sections.teamMembers.html}
         ${sections.dangerZone.html}
+        </div>
     `;
 
     main.querySelectorAll('.section-head').forEach(function (button) {
@@ -37,6 +42,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
     var api = {
         get currentId() { return currentId; },
         get activeTeam() { return activeTeam; },
+        teamNotice: teamNotice,
         cli: cli,
         idValue: idValue,
         teamEntries: teamEntries,
@@ -146,14 +152,14 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
     async function readTeamInfo(entityId) {
         var component = await cli('entity.reflect', { entity_id: entityId, component: 'FB2CareerComponent' });
         var idolSlot = getIdolSlot(component);
-        if (!idolSlot) return { supported: false, error: ZoiPopText('현재 선택된 조이에게 아이돌 커리어가 없습니다.') };
+        if (!idolSlot) return { supported: false, hasCareer: false, error: ZoiPopText('현재 선택된 조이에게 아이돌 커리어가 없습니다.') };
 
         var careerEntityId = idValue(idolSlot.careerEntityId || idolSlot.CareerEntityId);
         if (!(careerEntityId > 0)) throw new Error(ZoiPopText('아이돌 커리어의 팀 데이터 ID를 찾을 수 없습니다.'));
 
         var career = await cli('entity.reflect', { entity_id: careerEntityId });
         var team = getTeam(career, entityId);
-        if (!team) throw new Error(ZoiPopText('현재 선택된 조이가 속한 팀을 커리어 데이터에서 찾을 수 없습니다.'));
+        if (!team) return { supported: false, hasCareer: true, error: ZoiPopText('현재 선택된 조이가 속한 팀을 커리어 데이터에서 찾을 수 없습니다.') };
 
         var stageId = idValue(team.stageEventId || team.StageEventId);
         return {
@@ -190,12 +196,23 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         onIdle();
     }
 
+    function updateTeamPages() {
+        var root = main.parentNode;
+        root.querySelectorAll('.team-sections').forEach(function (sections) {
+            sections.style.display = !loading && activeTeam ? 'block' : 'none';
+        });
+        root.querySelectorAll('.team-required').forEach(function (notice) {
+            notice.style.display = !loading && !activeTeam ? 'block' : 'none';
+        });
+    }
+
     async function refresh(entityId) {
         if (loading || opening) return;
         if (confirmation.isOpen) confirmation.setConfirmation(null);
         loading = true;
         try {
             activeTeam = null;
+            updateTeamPages();
             currentId = null;
             displayedId = null;
             profile.loadStats(null);
@@ -215,7 +232,6 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
             try {
                 team = await readTeamInfo(currentId);
             } catch (error) {
-                // Team reflection is optional. The native command checks eligibility.
                 team = { error: errorText(error) };
             }
             var activeName = profile.render(actor.character, team.teamName || ZoiPopText('팀 정보 확인 불가'), currentId === team.leaderId);
@@ -225,16 +241,19 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
             if (team.supported && Number.isSafeInteger(team.teamId) && team.teamId >= 0) activeTeam = team;
             await Promise.all([stats, members.update(team, activeName)]);
             concert.render(team.hasScheduledStage);
-            if (team.supported === false) currentId = null;
-            showNotice('profile', team.error || actor.error || '', team.error ? 'error' : '');
+            if (team.hasCareer === false) currentId = null;
+            var profileError = team.supported === false ? actor.error : team.error || actor.error;
+            showNotice('profile', profileError || '', profileError ? 'error' : '');
         } catch (error) {
             if (!currentId) profile.render(null, ZoiPopText('팀 정보 확인 불가'));
             currentId = null;
+            activeTeam = null;
             members.error();
             concert.error();
             showNotice('profile', errorText(error), 'error');
         } finally {
             loading = false;
+            updateTeamPages();
             updateButtons();
             onIdle();
         }

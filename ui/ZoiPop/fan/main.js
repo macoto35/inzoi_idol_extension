@@ -5,6 +5,8 @@ window.mountZoiPopFan = function (main, api) {
 
     var sections = window.ZoiPopFanSections;
     main.innerHTML = `
+        ${api.teamNotice}
+        <div class="team-sections" style="display:none">
         <section class="schedule-card">
             <button class="section-head" type="button" aria-expanded="true" aria-controls="fanmeeting-body">
                 <span class="section-title">${ZoiPopText('팬미팅')}</span>
@@ -27,6 +29,7 @@ window.mountZoiPopFan = function (main, api) {
                 <div class="notice" id="gift-notice" role="status" aria-live="polite"></div>
             </div>
         </section>
+        </div>
     `;
     main.querySelectorAll('.section-head').forEach(function (head) {
         var body = main.querySelector('#' + head.getAttribute('aria-controls'));
@@ -58,8 +61,7 @@ window.mountZoiPopFan = function (main, api) {
             notice.textContent = '';
             meeting.disabled = giftButton.disabled = true;
             await api.refresh(entityId);
-            meeting.disabled = giftButton.disabled = !api.currentId;
-            if (meeting.disabled) notice.textContent = ZoiPopText('아이돌 조이를 선택해 주세요.');
+            meeting.disabled = giftButton.disabled = !api.activeTeam;
         }
     };
 };

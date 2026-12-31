@@ -1,6 +1,19 @@
 {
-  "bindings": {
-    "B1": [{ "type": "Zoi", "key": "*", "script": "StageReply" }],
-    "B2": [{ "type": "Zoi", "key": "ResidenceFamily", "script": "StageConfig" }]
-  }
+	"bindings":
+	{
+		"B2": [
+			{
+				"type": "Zoi",
+				"key": "ResidenceFamily",
+				"script": "StageConfig"
+			}
+		],
+		"B1": [
+			{
+				"type": "Zoi",
+				"key": "*",
+				"script": "StageReply"
+			}
+		]
+	}
 }
