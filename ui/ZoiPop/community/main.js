@@ -295,7 +295,7 @@ window.mountZoiPopCommunity = function (main, api) {
         rows = [];
         if (!id) {
             loading = false;
-            setStatus(ZoiPopText('아이돌 조이를 선택해 주세요.'));
+            setStatus(ZoiPopText('직업이 아이돌 연습생 이상이어야 볼 수 있습니다.'));
             return;
         }
         var store = wf.state.community || (wf.state.community = {});

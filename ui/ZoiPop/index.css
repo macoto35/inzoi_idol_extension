@@ -316,6 +316,13 @@ main::-webkit-scrollbar,
 }
 
 /* 일정 카드 */
+.team-required {
+  padding: 8px 10px;
+  font-size: 12px;
+  color: #596782;
+  text-align: center;
+}
+
 .schedule-card {
   margin-top: 7px;
   padding: 10px;
