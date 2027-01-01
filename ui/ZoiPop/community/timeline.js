@@ -39,30 +39,32 @@ window.ZoiPopAI = (function () {
         var BATCH_LIMIT = 60;
         var QUEUE_LIMIT = 100;
         var DEFAULT_LIMIT = 10;
-        var button = main.querySelector('.timeline-toggle');
+        var indicator = main.querySelector('.timeline-indicator');
         var settingsButton = main.querySelector('.timeline-settings');
         var options = main.querySelector('.timeline-options');
         var consent = main.querySelector('.timeline-consent');
         var enable = main.querySelector('.timeline-enable');
+        var optOut = main.querySelector('.timeline-opt-out');
+        var disable = main.querySelector('.timeline-disable');
         var status = main.querySelector('.timeline-status');
         var code = main.querySelector('.local-code');
         var connect = main.querySelector('.local-connect');
         var connectionStatus = main.querySelector('.connection-status');
-        var mode = main.querySelector('.timeline-mode');
         var limit = main.querySelector('.timeline-limit');
         var usage = main.querySelector('.ai-usage');
         var detail = main.querySelector('.usage-detail');
-        var queuePanel = main.querySelector('.timeline-queue');
         var countLabel = main.querySelector('.timeline-count');
         var retry = main.querySelector('.timeline-retry');
+        var retryReason = main.querySelector('#timeline-retry-reason');
         var loadingCard = main.querySelector('.timeline-loading');
         var progress = main.querySelector('.timeline-progress');
         var stop = main.querySelector('.timeline-cancel');
         var actor, key, rosterKey, revision = 0, loading = true, optingIn = false;
-        var active, cancellation, manual, lastMessage = '';
+        var active, cancellation, lastMessage = '';
         var connectionKey = '', connected = false, checking = false;
         var connectionMessage = '', generationBlocked = false, usageDay = '', usedToday = 0;
         var usageRequest = 0;
+        var limitDraft = String(DEFAULT_LIMIT), limitKey, limitSave;
 
         var errors = {
             network: '로컬 서버에 연결할 수 없어요. Python 서버와 게임의 연결을 확인해 주세요.',
@@ -121,11 +123,8 @@ window.ZoiPopAI = (function () {
             return pref && Array.isArray(pref.queue) ? pref.queue : [];
         }
 
-        function settings(pref) {
-            return {
-                mode: pref && pref.mode === 'manual' ? 'manual' : 'auto',
-                limit: pref && Number.isInteger(pref.limit) ? Math.max(1, Math.min(100, pref.limit)) : DEFAULT_LIMIT
-            };
+        function dailyLimit(pref) {
+            return pref && Number.isInteger(pref.limit) ? Math.max(1, Math.min(100, pref.limit)) : DEFAULT_LIMIT;
         }
 
         function members(id) {
@@ -146,7 +145,7 @@ window.ZoiPopAI = (function () {
         }
 
         function atDailyLimit(pref) {
-            return usageDay === localDay() && usedToday >= settings(pref).limit;
+            return usageDay === localDay() && usedToday >= dailyLimit(pref);
         }
 
         function localRequest(path, data, token, timeout, job) {
@@ -181,29 +180,46 @@ window.ZoiPopAI = (function () {
             settingsButton.setAttribute('aria-expanded', String(show));
         }
 
+        function retryDisabledReason(pref, queued) {
+            if (loading || optingIn) return '팀 AI 설정을 확인하고 있어요.';
+            if (!actor) return '선택된 팀의 정보를 확인해 주세요.';
+            if (!pref) return 'AI 설정에서 팀 AI를 켜 주세요.';
+            if (checking) return '로컬 연결 확인 중…';
+            if (active) return 'AI 반응 생성 중…';
+            if (cancellation) return 'AI 생성을 취소하고 있어요.';
+            var authors = roster(actor);
+            if (!queued.some(function (item) { return authors.indexOf(item.author) >= 0; })) {
+                return '생성 대기 중인 버블리 글이 없어요.';
+            }
+            return '';
+        }
+
         function update(message) {
             var pref = setting();
-            var policy = settings(preferences());
             var queued = queue(pref);
-            var authors = actor ? roster(actor) : [];
             if (message !== undefined) lastMessage = message;
             status.textContent = lastMessage;
-            button.textContent = pref ? ZoiPopText('팀 AI ON') : 'AI OFF';
-            button.setAttribute('aria-pressed', String(!!pref));
-            button.disabled = loading || !actor || optingIn;
-            consent.hidden = !!pref || !actor;
-            enable.disabled = button.disabled;
-            mode.disabled = limit.disabled = loading || !actor || optingIn;
-            mode.value = policy.mode;
-            if (document.activeElement !== limit || limit.disabled) limit.value = policy.limit;
+            var indicatorText = ZoiPopText(pref ? 'AI ON' : 'AI OFF');
+            if (indicator.textContent !== indicatorText) indicator.textContent = indicatorText;
+            indicator.setAttribute('data-enabled', String(!!pref));
+            consent.style.display = !pref && actor ? 'block' : 'none';
+            optOut.style.display = pref ? 'block' : 'none';
+            enable.disabled = disable.disabled = limit.disabled = loading || !actor || optingIn;
+            if (document.activeElement !== limit || limit.disabled || key !== limitKey || wf.state !== limitSave) {
+                limit.value = limitDraft = String(dailyLimit(preferences()));
+                limitKey = key;
+                limitSave = wf.state;
+            }
             connect.textContent = connectionKey ? ZoiPopText('다시 연결') : ZoiPopText('연결');
             connect.disabled = checking;
             connectionStatus.textContent = checking ? ZoiPopText('로컬 연결 확인 중…') : connectionMessage ||
                 (connected ? ZoiPopText('로컬 서버 연결됨') : ZoiPopText('로컬 서버 연결 필요'));
-            queuePanel.hidden = !pref || !queued.length;
             countLabel.textContent = ZoiPopText('대기 중인 버블리 글 ') + queued.length;
-            retry.disabled = loading || !!active || !!cancellation ||
-                !queued.some(function (item) { return authors.indexOf(item.author) >= 0; });
+            var reason = retryDisabledReason(pref, queued);
+            retry.disabled = !!reason;
+            var reasonText = reason ? ZoiPopText(reason) : '';
+            if (retryReason.textContent !== reasonText) retryReason.textContent = reasonText;
+            retryReason.style.display = reasonText ? 'block' : 'none';
             loadingCard.hidden = !active;
             progress.textContent = active ? ZoiPopText('AI 반응 생성 중…') + ' (' +
                 ZoiPopText('글 수: ') + active.items.length + ', ' +
@@ -228,6 +244,7 @@ window.ZoiPopAI = (function () {
         function connectionError(error) {
             usageRequest++;
             connected = false;
+            if (active) active.approval.records.clear();
             connectionMessage = errorText(error);
             if (error.code === 'connection_code') connectionKey = '';
         }
@@ -250,7 +267,6 @@ window.ZoiPopAI = (function () {
                 usage.textContent = ZoiPopText('요청 기록 조회 실패');
             }
             update();
-            pump();
         }
 
         connect.addEventListener('click', async function () {
@@ -265,6 +281,7 @@ window.ZoiPopAI = (function () {
                 code.value = '';
                 connected = true;
                 generationBlocked = !!data.code;
+                if (active && (generationBlocked || token !== active.approval.connectionKey)) active.approval.records.clear();
                 connectionMessage = data.code ? errorText(data) : '';
                 showUsage(data);
             } catch (error) {
@@ -272,7 +289,6 @@ window.ZoiPopAI = (function () {
             } finally {
                 checking = false;
                 update();
-                pump();
             }
         });
 
@@ -288,16 +304,14 @@ window.ZoiPopAI = (function () {
         });
 
         function cancelActive(message) {
-            manual = null;
             var job = active;
             active = null;
             if (job && job.xhr) {
                 job.xhr.abort();
-                cancellation = localRequest('cancel', { requestId: job.id }, job.connectionKey, 5000)
+                cancellation = localRequest('cancel', { requestId: job.id }, job.approval.connectionKey, 5000)
                     .catch(function () {}).then(function () {
                         cancellation = null;
                         update();
-                        pump();
                     });
             }
             update(message);
@@ -305,18 +319,13 @@ window.ZoiPopAI = (function () {
         }
 
         stop.addEventListener('click', function () {
-            // Preserve every existing queued post for explicit retry after stopping.
-            queue(setting()).forEach(function (item) { item.retry = true; });
             cancelActive(errorText({ code: 'cancelled' }));
         });
 
-        button.addEventListener('click', function () {
-            if (button.disabled || !sameScope()) return;
+        disable.addEventListener('click', function () {
+            if (disable.disabled || !sameScope()) return;
             var pref = setting();
-            if (!pref) {
-                showOptions(true);
-                return;
-            }
+            if (!pref) return;
             pref.enabled = false;
             pref.cursors = {};
             pref.queue = [];
@@ -348,7 +357,7 @@ window.ZoiPopAI = (function () {
                     return;
                 }
                 redraw();
-                update(ZoiPopText('다음 버블리 글부터 AI 반응을 생성합니다.'));
+                update(ZoiPopText('다음 버블리 글부터 생성 대기열에 추가합니다.'));
             } catch (error) {
                 if (revision === token) update(ZoiPopText('버블리 목록 확인 실패'));
             } finally {
@@ -359,27 +368,56 @@ window.ZoiPopAI = (function () {
             }
         });
 
-        function policyChanged() {
-            if (loading || !sameScope()) return;
-            var pref = createPreferences();
-            var previous = settings(pref);
-            var value = Number(limit.value);
-            pref.mode = mode.value;
-            pref.limit = Number.isInteger(value) ? Math.max(1, Math.min(100, value)) : previous.limit;
-            limit.value = pref.limit;
-            if (!fits()) {
-                pref.mode = previous.mode;
-                pref.limit = previous.limit;
-                limit.value = previous.limit;
-                update(errorText({ code: 'storage' }));
-                return;
-            }
-            update();
-            pump();
+        var limitFormat = /^(?:[1-9][0-9]?|100)$/;
+
+        function checkLimitInsertion(event, text) {
+            if (typeof text !== 'string' || typeof limit.selectionStart !== 'number') return;
+            var next = limit.value.slice(0, limit.selectionStart) + text + limit.value.slice(limit.selectionEnd);
+            if (!/^[0-9]+$/.test(text) || !limitFormat.test(next)) event.preventDefault();
         }
 
-        mode.addEventListener('change', policyChanged);
-        limit.addEventListener('change', policyChanged);
+        limit.addEventListener('beforeinput', function (event) {
+            if (event.data) checkLimitInsertion(event, event.data);
+        });
+
+        limit.addEventListener('paste', function (event) {
+            if (event.clipboardData) checkLimitInsertion(event, event.clipboardData.getData('text/plain'));
+        });
+
+        limit.addEventListener('input', function () {
+            // Deleting the whole value is allowed while editing. Only an integer can be saved.
+            if (limit.value === '' || limitFormat.test(limit.value)) limitDraft = limit.value;
+            else limit.value = limitDraft;
+        });
+
+        limit.addEventListener('blur', function () {
+            var saved = preferences();
+            var previous = dailyLimit(saved);
+            var value = limitFormat.test(limit.value) ? Number(limit.value) : previous;
+            var message;
+            if (!limit.disabled && sameScope() && wf.state === limitSave && key === limitKey && value !== previous) {
+                var all = wf.state.communityAI;
+                var pref = createPreferences();
+                var oldLimit = pref.limit;
+                pref.limit = value;
+                if (!fits()) {
+                    if (!all) delete wf.state.communityAI;
+                    else if (!saved) delete all[key];
+                    else if (oldLimit === undefined) delete pref.limit;
+                    else pref.limit = oldLimit;
+                    message = errorText({ code: 'storage' });
+                }
+            }
+            limit.value = limitDraft = String(dailyLimit(preferences()));
+            update(message);
+        });
+
+        limit.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                limit.blur();
+            }
+        });
 
         function keeps(author, id) {
             var prefs = wf.state.communityAI || {};
@@ -428,7 +466,7 @@ window.ZoiPopAI = (function () {
                         }
                         var item = { author: author, id: feed.id, ticks: feed.ticks, text: clip(feed.publicText, 600),
                             topic: clip(feed.topic && feed.topic.id, 40) || 'update',
-                            tags: clip(feed.publicTags, 120), photo: !!feed.photo, retry: false };
+                            tags: clip(feed.publicTags, 120), photo: !!feed.photo };
                         var before = store[author];
                         store[author] = before.filter(function (known) { return known.id !== group.id; }).concat(group);
                         backlog.push(item);
@@ -445,7 +483,6 @@ window.ZoiPopAI = (function () {
                 }
             });
             update(overflow ? ZoiPopText('AI 대기열에 공간이 부족해 일부 글은 다음 확인 때 다시 읽습니다.') : undefined);
-            pump();
         }
 
         function selectionChanged(id) {
@@ -459,15 +496,16 @@ window.ZoiPopAI = (function () {
         }
 
         function commit(job, lines, slots) {
+            var pref = job.approval.pref;
             var table = wf.state.fandom || (wf.state.fandom = {});
             var old = table[key];
             var before = job.posts.map(function (post) { return Object.assign({}, post); });
-            var backlog = job.pref.queue;
+            var backlog = pref.queue;
             job.posts.forEach(function (post, i) { Object.assign(post, slots[i], { text: lines[i], ai: true }); });
-            job.pref.queue = backlog.filter(function (item) { return job.records.indexOf(item) < 0; });
+            pref.queue = backlog.filter(function (item) { return job.records.indexOf(item) < 0; });
             table[key] = job.plan.state;
             if (fits()) return true;
-            job.pref.queue = backlog;
+            pref.queue = backlog;
             if (old) table[key] = old;
             else delete table[key];
             job.posts.forEach(function (post, i) {
@@ -487,29 +525,26 @@ window.ZoiPopAI = (function () {
                     generationBlocked = true;
                     connectionMessage = errorText(error);
                 }
-                if (!connected || generationBlocked || error.code === 'daily_limit' ||
-                    ['busy', 'rate_limit', 'storage'].indexOf(error.code) >= 0) {
-                    manual = null;
-                    update(errorText(error));
-                    redraw();
-                    return;
-                }
             }
             update(error ? errorText(error) : ZoiPopText('AI 반응 생성 완료'));
             redraw();
-            refreshUsage();
-            pump();
+            if (!error && startBatch(job.approval)) return;
+            if (connected && !generationBlocked) refreshUsage();
+        }
+
+        function approvalIsCurrent(approval) {
+            return sameScope() && approval.save === wf.state && approval.pref === setting();
         }
 
         async function start(job) {
             try {
                 job.plan = ZoiPopFandom.plan(job, (wf.state.fandom || {})[key]);
                 var reply = await localRequest('generate', {
-                    requestId: job.id, reactionCount: job.posts.length, dailyLimit: settings(job.pref).limit,
+                    requestId: job.id, reactionCount: job.posts.length, dailyLimit: dailyLimit(job.approval.pref),
                     language: ZoiPopI18n.isEnglish ? 'en' : 'ko', batch: job.plan.batch
-                }, job.connectionKey, 620000, job);
+                }, job.approval.connectionKey, 620000, job);
                 if (active !== job) return;
-                if (wf.state !== job.save || !sameScope() || setting() !== job.pref) {
+                if (!approvalIsCurrent(job.approval)) {
                     cancelActive('');
                     return;
                 }
@@ -521,41 +556,40 @@ window.ZoiPopAI = (function () {
                 finish(job);
             } catch (error) {
                 if (active !== job) return;
-                if (wf.state !== job.save || !sameScope() || setting() !== job.pref) {
+                if (!approvalIsCurrent(job.approval)) {
                     cancelActive('');
                     return;
                 }
                 if (error.code === 'network' && job.xhr) {
-                    localRequest('cancel', { requestId: job.id }, job.connectionKey, 5000).catch(function () {});
+                    localRequest('cancel', { requestId: job.id }, job.approval.connectionKey, 5000).catch(function () {});
                 }
                 finish(job, error);
             }
         }
 
-        function pump() {
-            var pref = setting();
+        function startBatch(approval) {
             if (loading || optingIn || active || cancellation || checking || !connected ||
-                generationBlocked || !pref || !sameScope()) return;
-            if (!manual && settings(pref).mode !== 'auto') return;
-            if (atDailyLimit(pref)) {
-                manual = null;
-                if (queue(pref).some(function (item) { return !item.retry; })) update(errorText({ code: 'daily_limit' }));
+                generationBlocked || !approval.records.size || connectionKey !== approval.connectionKey ||
+                !approvalIsCurrent(approval)) return;
+            if (atDailyLimit(approval.pref)) {
+                update(errorText({ code: 'daily_limit' }));
                 return;
             }
             var ids = roster(actor), team = api.activeTeam || {}, names = team.memberNames || {};
             var store = wf.state.community || {};
             var job = {
                 id: 'timeline_' + Date.now() + '_' + Math.floor(Math.random() * 1000000),
-                save: wf.state, pref: pref, connectionKey: connectionKey,
+                approval: approval,
                 group: clip(team.teamName, 40), ids: ids, posts: [], items: [], records: [],
                 members: ids.map(function (id, i) {
                     return { name: clip(names[id], 40) || ZoiPopText('멤버') + (i + 1) };
                 })
             };
-            var records = queue(pref).slice().sort(function (a, b) { return a.ticks - b.ticks || Number(a.id) - Number(b.id); });
+            var records = queue(approval.pref).filter(function (item) { return approval.records.has(item); })
+                .sort(function (a, b) { return a.ticks - b.ticks || Number(a.id) - Number(b.id); });
             for (var i = 0; i < records.length; i++) {
                 var item = records[i];
-                if (ids.indexOf(item.author) < 0 || (manual ? !manual.has(item) : item.retry)) continue;
+                if (ids.indexOf(item.author) < 0) continue;
                 var source = (store[item.author] || []).find(function (group) { return group.id === item.id; });
                 if (!source || !source.posts.length) continue;
                 var posts = source.posts.slice().sort(function (a, b) { return a.minute - b.minute; });
@@ -564,34 +598,24 @@ window.ZoiPopAI = (function () {
                 job.posts = job.posts.concat(posts);
                 job.records.push(item);
             }
-            if (!job.items.length) {
-                manual = null;
-                return;
-            }
-            job.records.forEach(function (item) {
-                // If a save is loaded during or after dispatch, automatic mode cannot replay it.
-                item.retry = true;
-                if (manual) manual.delete(item);
-            });
+            if (!job.items.length) return;
+            job.records.forEach(function (item) { approval.records.delete(item); });
             active = job;
-            update();
+            update('');
             redraw();
             start(job);
+            return true;
         }
 
         retry.addEventListener('click', function () {
-            if (!sameScope() || active || cancellation) return;
+            var pref = setting();
+            if (!sameScope() || retryDisabledReason(pref, queue(pref))) return;
             if (!connected || generationBlocked) {
                 showOptions(true);
                 update(connectionMessage || ZoiPopText('먼저 로컬 Python에 연결하세요.'));
                 return;
             }
-            if (atDailyLimit(setting())) {
-                update(errorText({ code: 'daily_limit' }));
-                return;
-            }
-            manual = new Set(queue(setting()));
-            pump();
+            startBatch({ save: wf.state, pref: pref, connectionKey: connectionKey, records: new Set(queue(pref)) });
         });
 
         update();
@@ -601,7 +625,6 @@ window.ZoiPopAI = (function () {
             selectionChanged: selectionChanged,
             observe: observe, members: members, setting: setting, keeps: keeps, needsScan: needsScan,
             scanCandidates: scanCandidates,
-            poll: pump,
             loading: function () {
                 revision++;
                 loading = true;
@@ -641,7 +664,6 @@ window.ZoiPopAI = (function () {
                 loading = false;
                 update();
                 if (connectionKey) refreshUsage();
-                else pump();
             },
             reset: function () {
                 revision++;

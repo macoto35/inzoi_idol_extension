@@ -11,15 +11,15 @@
   margin: 0 4px 9px;
 }
 
-.timeline-buttons, .timeline-queue, .timeline-loading, .timeline-policy {
+.timeline-buttons, .timeline-loading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
 }
-.timeline-queue[hidden], .timeline-loading[hidden], .timeline-consent[hidden] { display: none; }
+.timeline-loading[hidden] { display: none; }
 
-.timeline-buttons button, .timeline-options button, .timeline-queue button, .timeline-loading button {
+.timeline-buttons button, .timeline-options button, .timeline-queue button, .timeline-loading button, .timeline-indicator {
   background: #e5ebfa;
   color: #3c5388;
   border: 0;
@@ -28,19 +28,29 @@
   font-size: 11px;
 }
 
-.community-heading button:hover { background: #d4dff9; }
-.community-heading .timeline-toggle[aria-pressed="true"] {
-  background: #405eaa;
+.timeline-indicator {
+  background: #edf0f6;
+  color: #485773;
+  margin-right: 4px;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+.timeline-indicator[data-enabled="true"] {
+  background: #bd1940;
   color: white;
 }
+.community-heading button:hover { background: #d4dff9; }
 .timeline-options .local-connect,
-.timeline-options .timeline-enable {
-  background: #90abfb;
+.timeline-options .timeline-enable,
+.timeline-options .timeline-disable {
+  background: #5472bc;
   color: white;
   white-space: nowrap;
 }
 .timeline-options .local-connect:not(:disabled):hover,
-.timeline-options .timeline-enable:not(:disabled):hover {
+.timeline-options .timeline-enable:not(:disabled):hover,
+.timeline-options .timeline-disable:not(:disabled):hover {
   background: #405eaa;
   cursor: pointer;
 }
@@ -55,7 +65,8 @@
 }
 .timeline-options p { margin: 0 0 6px; }
 .timeline-policy { margin: 0 0 8px; }
-.timeline-policy input, .timeline-policy select {
+.timeline-policy input {
+  width: 56px;
   color: inherit;
   font: inherit;
   padding: 3px 4px;
@@ -63,13 +74,39 @@
   border-radius: 6px;
   background: white;
 }
-.timeline-policy input { width: 56px; }
 .timeline-status, .connection-status, .timeline-queue, .timeline-loading {
   font-size: 11px;
   line-height: 16px;
   color: #43577d;
 }
-.timeline-queue { margin: 3px 4px 8px; }
+.timeline-queue {
+  margin: 0 4px 8px;
+  padding: 7px 9px;
+  border: 1px solid #dbe1fc;
+  border-radius: 10px;
+  background: #f0f4ff;
+}
+.timeline-queue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.timeline-queue .timeline-retry {
+  margin: 2px 8px 2px 0;
+  padding: 5px 9px;
+  background: #405eaa;
+  color: white;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.timeline-queue .timeline-retry:not(:disabled):hover {
+  background: #2d4789;
+  cursor: pointer;
+}
+.timeline-queue .timeline-retry:disabled {
+  background: #d8e1f5;
+  color: #455677;
+}
 .timeline-loading { background: white; border-radius: 12px; margin-bottom: 8px; }
 .timeline-loading button { margin-left: auto; }
 .timeline-spinner {
@@ -122,7 +159,7 @@
   font-size: 9px;
   margin-right: 4px;
 }
-.community-heading button:disabled, .timeline-options button:disabled, .timeline-queue button:disabled { opacity: 0.6; }
+.community-heading button:disabled, .timeline-options button:disabled { opacity: 0.6; }
 
 .community-title {
   margin: 0;
