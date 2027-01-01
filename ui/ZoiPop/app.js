@@ -539,6 +539,7 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
     var switchVersion = 0;
 
     function onPossessed(entityId) {
+        if (entityId > 0 && community) community.selectionChanged(entityId);
         switchVersion++;
         pendingZoi = entityId > 0 ? entityId : 0;
         resumeSwitch();
@@ -564,7 +565,10 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
         }
         if (version !== switchVersion || manage.refreshingOrActing || fan.busy || goods.busy) return;
         pendingZoi = null;
-        if (id !== manage.displayedId) active.refresh(id);
+        if (id !== manage.displayedId) {
+            community.selectionChanged(id);
+            active.refresh(id);
+        }
         else if (active === community) community.resume();
     }
 

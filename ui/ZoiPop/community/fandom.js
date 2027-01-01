@@ -129,7 +129,7 @@ window.ZoiPopFandom = (function () {
             if (!data || data.id !== expected || typeof data.name !== 'string' || typeof data.voice !== 'string') return null;
             var name = data.name.trim(), voice = data.voice.trim();
             if (!name || Array.from(name).length > 20 || !voice || Array.from(voice).length > 100 ||
-                /[\\x00-\\x1f\\x7f]/.test(name + voice)) return null;
+                /[\x00-\x1f\x7f]/.test(name + voice)) return null;
             var fan = fans[Number(expected.slice(1)) - 1];
             if (names.has(name.toLowerCase())) {
                 var base = Array.from(name).slice(0, 15).join('');

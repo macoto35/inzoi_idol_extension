@@ -1,6 +1,7 @@
 local M = {}
 local bound = {}
 local lastToken
+local lastCommunityToken
 
 ---@param id integer
 function M.isBound(id)
@@ -65,12 +66,15 @@ local function communityFeeds(owner, id)
                 '{"id":"%s","createdTicks":"%s","body":%s,"feedId":%s,"photoId":%s,"likeCount":%s,"hashTagTextIds":[%s]}',
                 feed.Id, feed.CreatedTicks, quoteJSON(feed.Body), quoteJSON(feed.FeedId),
                 quoteJSON(feed.PhotoId), feed.LikeCount, table.concat(tags, ','))
-            rows[#rows + 1] = { ticks = feed.CreatedTicks, data = data }
+            rows[#rows + 1] = { ticks = feed.CreatedTicks, id = feed.Id, data = data }
         end
     end
-    table.sort(rows, function(a, b) return a.ticks > b.ticks end)
+    table.sort(rows, function(a, b)
+        if a.ticks == b.ticks then return a.id > b.id end
+        return a.ticks > b.ticks
+    end)
     local output = {}
-    for i = 1, math.min(#rows, 17) do output[i] = rows[i].data end
+    for i = 1, math.min(#rows, 25) do output[i] = rows[i].data end
     return '[' .. table.concat(output, ',') .. ']'
 end
 
@@ -280,21 +284,21 @@ function M.on_lua_message(self, kind, token, content)
     if type(token) ~= 'string' then return end
     local action, id, stamp = token:match('^(%a+)_(%d+)_(%d+)$')
     local target, recipients, price
-    if kind == 'ZoiPop.Community' and not action then
+    if kind == 'ZoiPop.Community' then
         action, id, stamp, target = token:match('^(%a+)_(%d+)_(%d+)_(%d+)$')
-    end
-    if kind == 'ZoiPop.Community' and (action == 'community' or action == 'communitycache') then
+        if action ~= 'community' and action ~= 'communitycache' then return end
         id = tonumber(id)
-        if id ~= self.zoiId or not inzoi.entity.is_possessed(id) or token == lastToken then return end
-        lastToken = token
+        if id ~= self.zoiId or not inzoi.entity.is_possessed(id) or token == lastCommunityToken then return end
+        lastCommunityToken = token
         -- Route through the possessed Zoi. Other authors come from the public SNS list.
-        local ok, result = pcall(communityFeeds, not target and self.owner or nil, tonumber(target) or id)
+        local targetId = tonumber(target)
+        local ok, result = pcall(communityFeeds, targetId == id and self.owner or nil, targetId)
         if not ok then print('[ZoiPop] Community read failed: ' .. tostring(result)) end
         local value = token .. '_' .. (ok and result or 'failed')
         if action == 'communitycache' then
             inzoi.message.send_to_client(id, 'ZoiPop.CommunityReply', value)
         else
-            inzoi.message.send_to_client(id, 'zoipop_reply', '{"value":' .. quoteJSON(value) .. '}')
+            inzoi.message.send_to_client(id, 'zoipop_community_reply', '{"value":' .. quoteJSON(value) .. '}')
         end
         return
     elseif kind == 'ZoiPop.GoodsSale' and token:match('^sale_%d+_%d+_probe$') then
