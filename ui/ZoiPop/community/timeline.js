@@ -36,7 +36,8 @@ window.ZoiPopAI = (function () {
         return feed ? { ticks: feed.ticks, id: feed.id } : { ticks: 0, id: '0' };
     }
 
-    function mount(main, api, readFeeds, redraw, fits, currentMinute, showOptions, baselineEvents) {
+    function mount(main, api, readFeeds, redraw, fits, currentMinute, showOptions, baselineEvents, setGenerationLoading,
+        beginOperationLoading) {
         var storage = window.ZoiPopCommunityStorage;
         var BATCH_LIMIT = 60;
         var QUEUE_LIMIT = 100;
@@ -65,9 +66,6 @@ window.ZoiPopAI = (function () {
         var queueList = main.querySelector('.timeline-queue-items');
         var retry = main.querySelector('.timeline-retry');
         var retryReason = main.querySelector('#timeline-retry-reason');
-        var loadingCard = main.querySelector('.timeline-loading');
-        var progress = main.querySelector('.timeline-progress');
-        var stop = main.querySelector('.timeline-cancel');
         var actor, key, rosterKey, revision = 0, loading = true, optingIn = false;
         var active, cancellation, lastMessage = '';
         var connectionKey = '', connected = false, checking = false;
@@ -306,10 +304,6 @@ window.ZoiPopAI = (function () {
             var reasonText = reason ? ZoiPopText(reason) : '';
             if (retryReason.textContent !== reasonText) retryReason.textContent = reasonText;
             retryReason.style.display = reasonText ? 'block' : 'none';
-            loadingCard.hidden = !active;
-            progress.textContent = active ? ZoiPopText('AI 반응 생성 중…') + ' (' +
-                ZoiPopText('소식 수: ') + active.items.length + ', ' +
-                ZoiPopText('리액션 요청 수: ') + active.posts.length + ')' : '';
         }
 
         function showUsage(data) {
@@ -376,8 +370,9 @@ window.ZoiPopAI = (function () {
             if (!token || checking) return;
             ++usageRequest;
             checking = true;
-            update();
+            var endLoading = beginOperationLoading('로컬 연결 확인 중…');
             try {
+                update();
                 var data = await localRequest('connect', {}, token, 12000);
                 connectionKey = token;
                 code.value = '';
@@ -391,6 +386,7 @@ window.ZoiPopAI = (function () {
                 connectionError(error);
             } finally {
                 checking = false;
+                endLoading();
                 update();
             }
         });
@@ -409,6 +405,7 @@ window.ZoiPopAI = (function () {
         function cancelActive(message) {
             var job = active;
             active = null;
+            if (job) setGenerationLoading(null);
             if (job && job.xhr) {
                 job.xhr.abort();
                 cancellation = localRequest('cancel', { requestId: job.id }, job.approval.connectionKey, 5000)
@@ -421,10 +418,10 @@ window.ZoiPopAI = (function () {
             redraw();
         }
 
-        stop.addEventListener('click', function () {
+        function cancelGeneration() {
             if (active && approvalIsCurrent(active.approval)) markFallback(active.records);
             cancelActive(errorText({ code: 'cancelled' }));
-        });
+        }
 
         disable.addEventListener('click', function () {
             if (disable.disabled || !sameScope()) return;
@@ -443,8 +440,9 @@ window.ZoiPopAI = (function () {
             var token = ++revision;
             var id = actor;
             optingIn = true;
-            update();
+            var endLoading = beginOperationLoading('AI 설정을 확인하고 있어요.');
             try {
+                update();
                 // Capture the latest source for each member at consent time.
                 var ids = roster(id), cursors = {}, feeds = [];
                 for (var i = 0; i < ids.length; i++) {
@@ -472,6 +470,7 @@ window.ZoiPopAI = (function () {
             } catch (error) {
                 if (revision === token) update(error.code ? errorText(error) : ZoiPopText('버블리 목록 확인 실패'));
             } finally {
+                endLoading();
                 if (revision === token) {
                     optingIn = false;
                     update();
@@ -656,6 +655,7 @@ window.ZoiPopAI = (function () {
         function finish(job, error) {
             if (active !== job) return;
             active = null;
+            setGenerationLoading(null);
             if (error) {
                 markFallback(job.records);
                 noteUsage(error.usage);
@@ -701,6 +701,15 @@ window.ZoiPopAI = (function () {
 
         async function start(job) {
             try {
+                setGenerationLoading({
+                    message: ZoiPopText('AI 반응 생성 중…') + ' (' +
+                        ZoiPopText('소식 수: ') + job.items.length + ', ' +
+                        ZoiPopText('리액션 요청 수: ') + job.posts.length + ')',
+                    cancelLabel: ZoiPopText('생성 취소'),
+                    cancel: cancelGeneration
+                });
+                update('');
+                redraw();
                 await readContext(job);
                 if (active !== job) return;
                 if (!approvalIsCurrent(job.approval)) {
@@ -734,10 +743,15 @@ window.ZoiPopAI = (function () {
                     cancelActive('');
                     return;
                 }
-                if (error.code === 'network' && job.xhr) {
+                if (error && error.code === 'network' && job.xhr) {
                     localRequest('cancel', { requestId: job.id }, job.approval.connectionKey, 5000).catch(function () {});
                 }
-                finish(job, error);
+                finish(job, error || new Error('AI generation failed'));
+            } finally {
+                if (active === job) {
+                    active = null;
+                    setGenerationLoading(null);
+                }
             }
         }
 
@@ -802,8 +816,6 @@ window.ZoiPopAI = (function () {
             if (!job.items.length) return;
             job.records.forEach(function (item) { approval.records.delete(item); });
             active = job;
-            update('');
-            redraw();
             start(job);
             return true;
         }

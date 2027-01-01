@@ -2,7 +2,19 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
     'use strict';
 
     var content = wf.content;
-    var setLoading = window.mountZoiPopLoading(content);
+    var renderLoading = window.mountZoiPopLoading(content);
+    var manageLoading = false;
+    var communityLoading = null;
+
+    function setManageLoading(value) {
+        manageLoading = value;
+        renderLoading(manageLoading || !!communityLoading, communityLoading);
+    }
+
+    function setCommunityLoading(details) {
+        communityLoading = details;
+        renderLoading(manageLoading || !!communityLoading, communityLoading);
+    }
 
     var activeIconSuffix = '-on.png?v=a9fce7';
     var positions = {
@@ -456,7 +468,7 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
     var communityPage = content.querySelector('#community-page');
     var backButton = document.getElementById('phone-back');
     var manage = window.mountZoiPopManage(content.querySelector('#idol-manage-page'), profile,
-        setLoading, onPossessed, resumeSwitch, confirmation, closePhoneApp);
+        setManageLoading, onPossessed, resumeSwitch, confirmation, closePhoneApp);
     backButton.addEventListener('click', function () {
         if (confirmation.isOpen || goods.busy) return;
         if (active === community && community.back()) return;
@@ -464,7 +476,7 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
     });
     var fan = window.mountZoiPopFan(content.querySelector('#fan-manage-page'), manage.api);
     var goods = window.mountZoiPopGoods(content.querySelector('#goods-page'), manage.api, resumeSwitch);
-    var community = window.mountZoiPopCommunity(communityPage, manage.api, setCommunityFanDetail);
+    var community = window.mountZoiPopCommunity(communityPage, manage.api, setCommunityFanDetail, setCommunityLoading);
     var restoreAppState = window._onStateLoaded;
     window._onStateLoaded = function (state) {
         profile.restoreSettings();
