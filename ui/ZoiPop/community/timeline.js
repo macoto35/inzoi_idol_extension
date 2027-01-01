@@ -36,7 +36,7 @@ window.ZoiPopAI = (function () {
         return feed ? { ticks: feed.ticks, id: feed.id } : { ticks: 0, id: '0' };
     }
 
-    function mount(main, api, readFeeds, redraw, fits, currentMinute) {
+    function mount(main, api, readFeeds, redraw, fits, currentMinute, showOptions) {
         var BATCH_LIMIT = 60;
         var QUEUE_LIMIT = 100;
         var DEFAULT_LIMIT = 10;
@@ -50,6 +50,7 @@ window.ZoiPopAI = (function () {
         var disable = main.querySelector('.timeline-disable');
         var status = main.querySelector('.timeline-status');
         var code = main.querySelector('.local-code');
+        var codeHint = main.querySelector('.local-code-hint');
         var connect = main.querySelector('.local-connect');
         var connectionStatus = main.querySelector('.connection-status');
         var limit = main.querySelector('.timeline-limit');
@@ -199,15 +200,10 @@ window.ZoiPopAI = (function () {
             });
         }
 
-        function showOptions(show) {
-            options.style.display = show ? 'block' : 'none';
-            settingsButton.setAttribute('aria-expanded', String(show));
-        }
-
         function retryDisabledReason(pref, queued) {
-            if (loading || optingIn) return '팀 AI 설정을 확인하고 있어요.';
+            if (loading || optingIn) return 'AI 설정을 확인하고 있어요.';
             if (!actor) return '선택된 팀의 정보를 확인해 주세요.';
-            if (!pref) return 'AI 설정에서 팀 AI를 켜 주세요.';
+            if (!pref) return 'AI 설정에서 AI를 켜 주세요.';
             if (checking) return '로컬 연결 확인 중…';
             if (active) return 'AI 반응 생성 중…';
             if (cancellation) return 'AI 생성을 취소하고 있어요.';
@@ -253,7 +249,7 @@ window.ZoiPopAI = (function () {
             var indicatorText = ZoiPopText(pref ? 'AI ON' : 'AI OFF');
             if (indicator.textContent !== indicatorText) indicator.textContent = indicatorText;
             indicator.setAttribute('data-enabled', String(!!pref));
-            consent.style.display = !pref && actor ? 'block' : 'none';
+            consent.style.display = !pref && actor ? 'flex' : 'none';
             optOut.style.display = pref ? 'block' : 'none';
             enable.disabled = disable.disabled = limit.disabled = loading || !actor || optingIn;
             if (document.activeElement !== limit || limit.disabled || key !== limitKey || wf.state !== limitSave) {
@@ -321,6 +317,22 @@ window.ZoiPopAI = (function () {
             update();
         }
 
+        var codeFocused = false;
+        function updateCodeHint() {
+            codeHint.style.display = codeFocused || code.value !== '' ? 'none' : '';
+        }
+
+        code.addEventListener('focus', function () {
+            codeFocused = true;
+            updateCodeHint();
+        });
+        code.addEventListener('blur', function () {
+            codeFocused = false;
+            updateCodeHint();
+        });
+        code.addEventListener('input', updateCodeHint);
+        code.addEventListener('change', updateCodeHint);
+        updateCodeHint();
         connect.addEventListener('click', async function () {
             var token = code.value.trim() || connectionKey;
             if (!token || checking) return;
@@ -331,6 +343,7 @@ window.ZoiPopAI = (function () {
                 var data = await localRequest('connect', {}, token, 12000);
                 connectionKey = token;
                 code.value = '';
+                updateCodeHint();
                 connected = true;
                 generationBlocked = !!data.code;
                 if (active && (generationBlocked || token !== active.approval.connectionKey)) active.approval.records.clear();

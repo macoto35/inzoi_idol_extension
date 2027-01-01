@@ -6,52 +6,60 @@ window.mountZoiPopCommunity = function (main, api) {
         '<h2 class="community-title">' + ZoiPopText('팬 커뮤') + '</h2>' +
         '<div class="timeline-buttons">' +
             '<span class="timeline-indicator" role="status">AI OFF</span>' +
-            '<button type="button" class="timeline-settings community-ai-action" aria-expanded="false">' + ZoiPopText('AI 설정') + '</button>' +
-            '<button type="button" class="community-storage-toggle" aria-expanded="false" aria-controls="community-storage-panel">' + ZoiPopText('저장 관리') + '</button>' +
+            '<button type="button" class="timeline-settings community-ai-action" aria-expanded="false" aria-controls="community-ai-panel">' + ZoiPopText('AI 설정') + '</button>' +
+            '<button type="button" class="community-storage-toggle community-ai-action" aria-expanded="false" aria-controls="community-storage-panel">' + ZoiPopText('저장 관리') + '</button>' +
         '</div>' +
     '</div>' +
     '<div class="community-filters" style="display:none">' +
         '<div class="community-views" role="group" aria-label="' + ZoiPopText('게시글 보기') + '"></div>' +
         '<div class="community-members" role="group" aria-label="' + ZoiPopText('멤버별 게시글') + '"></div>' +
     '</div>' +
-    '<section id="community-storage-panel" class="community-storage" style="display:none">' +
-        '<dl class="storage-measurements">' +
-            '<dt>' + ZoiPopText('ZoiPop 전체 저장') + '</dt><dd class="storage-total"></dd>' +
-            '<dt>' + ZoiPopText('팬 커뮤 저장') + '</dt><dd class="storage-used"></dd>' +
-        '</dl>' +
-        '<div class="storage-meter" aria-hidden="true"><div class="storage-fill"></div></div>' +
-        '<div class="storage-actions">' +
-            '<button type="button" class="storage-clean">' + ZoiPopText('오래된 기록 정리') + '</button>' +
-            '<button type="button" class="storage-reset">' + ZoiPopText('팬 커뮤 기록 초기화') + '</button>' +
+    '<div class="community-controls">' +
+        '<div class="timeline-queue">' +
+            '<div class="timeline-queue-actions">' +
+                '<button type="button" class="timeline-retry community-ai-action" aria-describedby="timeline-retry-reason" disabled>' + ZoiPopText('생성 / 재시도') + '</button>' +
+                '<span class="timeline-count">' + ZoiPopText('대기 중인 버블리 글 ') + '0</span>' +
+            '</div>' +
+            '<p>' + ZoiPopText('새 글은 대기열에 쌓입니다. 생성 / 재시도를 누르면 그때 대기 중인 글의 AI 반응을 생성합니다.') + '</p>' +
+            '<div id="timeline-retry-reason" role="status" style="display:none"></div>' +
+            '<ul class="timeline-queue-items" hidden></ul>' +
         '</div>' +
-        '<div class="storage-status" role="status"></div>' +
-    '</section>' +
-    '<div class="timeline-queue">' +
-        '<div class="timeline-queue-actions">' +
-            '<button type="button" class="timeline-retry community-ai-action" aria-describedby="timeline-retry-reason" disabled>' + ZoiPopText('생성 / 재시도') + '</button>' +
-            '<span class="timeline-count">' + ZoiPopText('대기 중인 버블리 글 ') + '0</span>' +
+        '<div id="community-ai-panel" class="timeline-options" style="display:none">' +
+            '<label class="timeline-policy">' +
+                '<span>1. ' + ZoiPopText('일일 생성 요청 한도 설정 (최대 100)') + ':</span>' +
+                '<input class="timeline-limit" type="text" inputmode="numeric" value="10" disabled>' +
+            '</label>' +
+            '<div class="local-connection">' +
+                '<span aria-hidden="true">2.</span>' +
+                '<label class="local-code-field">' +
+                    '<input class="local-code" type="password" autocomplete="off" aria-label="' + ZoiPopText('로컬 연결 코드') + '" aria-describedby="local-code-hint">' +
+                    '<span id="local-code-hint" class="local-code-hint">' + ZoiPopText('connection code 넣고 연결 버튼 누르기') + '</span>' +
+                '</label>' +
+                '<button type="button" class="local-connect community-ai-action">' + ZoiPopText('연결') + '</button>' +
+            '</div>' +
+            '<div class="timeline-consent" style="display:none">' +
+                '<span id="timeline-enable-label">3. ' + ZoiPopText('새 글에서 AI 켜기') + ':</span>' +
+                '<button type="button" class="timeline-enable community-ai-action" aria-describedby="timeline-enable-label">' + ZoiPopText('시작') + '</button>' +
+            '</div>' +
+            '<p>' + ZoiPopText('AI를 켜면 버블리 기본 반응은 생성 실패 또는 취소 시에만 표시됩니다.') + '</p>' +
+            '<p>' + ZoiPopText('생성 / 재시도를 누를 때만 대기 중인 버블리 글과 태그, 공개 활동명, 팀 이름, 리더 여부, 설정된 팬덤명과 포지션, 가상 팬 정보, 이전 공개 글의 짧은 요약을 Codex에 보냅니다. 팬덤명과 포지션은 설정된 값만 보냅니다. 구독 사용량이 소모됩니다.') + '</p>' +
+            '<div class="timeline-opt-out" style="display:none">' +
+                '<p id="timeline-disable-warning">' + ZoiPopText('AI를 끄면 이 팀의 생성 대기열이 삭제됩니다.') + '</p>' +
+                '<button type="button" class="timeline-disable community-ai-action" aria-describedby="timeline-disable-warning">' + ZoiPopText('AI 끄기') + '</button>' +
+            '</div>' +
         '</div>' +
-        '<div id="timeline-retry-reason" role="status" style="display:none"></div>' +
-        '<ul class="timeline-queue-items" hidden></ul>' +
-    '</div>' +
-    '<div class="timeline-options" style="display:none">' +
-        '<div class="local-connection">' +
-            '<input class="local-code" type="password" autocomplete="off" aria-label="' + ZoiPopText('로컬 연결 코드') + '" placeholder="' + ZoiPopText('로컬 연결 코드') + '">' +
-            '<button type="button" class="local-connect community-ai-action">' + ZoiPopText('연결') + '</button>' +
-        '</div>' +
-        '<div class="timeline-policy">' +
-            '<label>' + ZoiPopText('일일 생성 요청 한도 (최대 100)') + ' <input class="timeline-limit" type="text" inputmode="numeric" value="10" disabled></label>' +
-        '</div>' +
-        '<p>' + ZoiPopText('새 글은 대기열에 쌓입니다. 생성 / 재시도를 누르면 그때 대기 중인 글의 AI 반응을 생성합니다.') + '</p>' +
-        '<p>' + ZoiPopText('AI를 켜면 버블리 기본 반응은 생성 실패 또는 취소 시에만 표시됩니다.') + '</p>' +
-        '<p>' + ZoiPopText('생성 / 재시도를 누를 때만 대기 중인 버블리 글과 태그, 공개 활동명, 팀 이름, 리더 여부, 설정된 팬덤명과 포지션, 가상 팬 정보, 이전 공개 글의 짧은 요약을 Codex에 보냅니다. 팬덤명과 포지션은 설정된 값만 보냅니다. 구독 사용량이 소모됩니다.') + '</p>' +
-        '<div class="timeline-consent">' +
-            '<button type="button" class="timeline-enable community-ai-action">' + ZoiPopText('새 글에 AI 켜기') + '</button>' +
-        '</div>' +
-        '<div class="timeline-opt-out" style="display:none">' +
-            '<p id="timeline-disable-warning">' + ZoiPopText('AI를 끄면 이 팀의 생성 대기열이 삭제됩니다.') + '</p>' +
-            '<button type="button" class="timeline-disable community-ai-action" aria-describedby="timeline-disable-warning">' + ZoiPopText('팀 AI 끄기') + '</button>' +
-        '</div>' +
+        '<section id="community-storage-panel" class="community-storage" style="display:none">' +
+            '<dl class="storage-measurements">' +
+                '<dt>' + ZoiPopText('ZoiPop 전체 저장') + '</dt><dd class="storage-total"></dd>' +
+                '<dt>' + ZoiPopText('팬 커뮤 저장') + '</dt><dd class="storage-used"></dd>' +
+            '</dl>' +
+            '<div class="storage-meter" aria-hidden="true"><div class="storage-fill"></div></div>' +
+            '<div class="storage-actions">' +
+                '<button type="button" class="storage-clean community-ai-action">' + ZoiPopText('오래된 기록 정리') + '</button>' +
+                '<button type="button" class="storage-reset community-ai-action">' + ZoiPopText('팬 커뮤 기록 초기화') + '</button>' +
+            '</div>' +
+            '<div class="storage-status" role="status"></div>' +
+        '</section>' +
     '</div>' +
     '<div class="connection-status" role="status"></div>' +
     '<div class="timeline-status" role="status"></div>' +
@@ -97,8 +105,14 @@ window.mountZoiPopCommunity = function (main, api) {
     var memberFilter = null;
     var profile, viewScope, memberSignature;
     var views = { recent: '최신순', popular: '인기글', liked: '내가 좋아요한 글' };
+    var queuePanel = main.querySelector('.timeline-queue');
+    var settingsPanel = main.querySelector('.timeline-options');
+    var storagePanel = main.querySelector('.community-storage');
+    var settingsButton = main.querySelector('.timeline-settings');
+    var storageButton = main.querySelector('.community-storage-toggle');
     var storageSelection = 0;
     var storage = storageTools.mount(main, api, {
+        showPanel: function (show) { showControls(show ? 'storage' : 'queue'); },
         clock: clock,
         context: function () {
             var team = api.activeTeam;
@@ -122,6 +136,14 @@ window.mountZoiPopCommunity = function (main, api) {
     function setStatus(message) {
         status.textContent = message;
         status.style.display = message ? 'block' : 'none';
+    }
+
+    function showControls(page) {
+        queuePanel.style.display = page === 'queue' ? 'block' : 'none';
+        settingsPanel.style.display = page === 'settings' ? 'block' : 'none';
+        storagePanel.style.display = page === 'storage' ? 'block' : 'none';
+        settingsButton.setAttribute('aria-expanded', String(page === 'settings'));
+        storageButton.setAttribute('aria-expanded', String(page === 'storage'));
     }
 
     function members(id, team) {
@@ -992,7 +1014,9 @@ window.mountZoiPopCommunity = function (main, api) {
                     rows = viewRows(current);
                     render(notice);
                 }
-            }, storageTools.fits, function () { return now; });
+            }, storageTools.fits, function () { return now; }, function (show) {
+                showControls(show ? 'settings' : 'queue');
+            });
         } catch (error) { console.warn('[ZoiPop] AI timeline unavailable'); }
     }
     return { onAppOpen: onAppOpen, refresh: refresh, resume: resume, stop: stop,

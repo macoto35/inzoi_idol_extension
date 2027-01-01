@@ -298,11 +298,6 @@ window.ZoiPopCommunityStorage = (function () {
             return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
         }
 
-        function showPanel(show) {
-            panel.style.display = show ? 'block' : 'none';
-            toggle.setAttribute('aria-expanded', String(show));
-        }
-
         function update() {
             if (panel.style.display === 'none') return;
             var state = wf.state, subset = {};
@@ -319,7 +314,7 @@ window.ZoiPopCommunityStorage = (function () {
         function close() {
             operation = null;
             status.textContent = '';
-            showPanel(false);
+            if (panel.style.display !== 'none') hooks.showPanel(false);
         }
 
         async function run(erase, isCurrent) {
@@ -397,7 +392,7 @@ window.ZoiPopCommunityStorage = (function () {
         }
 
         toggle.addEventListener('click', function () {
-            showPanel(panel.style.display === 'none');
+            hooks.showPanel(panel.style.display === 'none');
             update();
         });
         clean.addEventListener('click', function () { confirm(false); });

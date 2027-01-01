@@ -48,8 +48,8 @@
 }
 .community-filter:hover, .fan-detail-back:hover { background: #dbe5fc; }
 .community-filter[aria-pressed="true"] {
-  border-color: #405eaa;
-  background: #405eaa;
+  border-color: #90e1fb;
+  background: #90e1fb;
   color: #fff;
 }
 .fan-detail {
@@ -62,9 +62,7 @@
 .fan-history-heading { margin: 9px 0 4px; font-size: 12px; }
 .community-more { display: block; margin: 8px auto; }
 
-.timeline-buttons button, .timeline-options button, .timeline-queue button, .timeline-loading button, .community-ai-action, .timeline-indicator {
-  background: #e5ebfa;
-  color: #3c5388;
+.community-ai-action, .timeline-indicator {
   border: 0;
   border-radius: 10px;
   padding: 4px 9px;
@@ -72,7 +70,7 @@
 }
 
 .timeline-indicator {
-  background: #edf0f6;
+  background: #fbe090;
   color: #485773;
   margin-right: 4px;
   white-space: nowrap;
@@ -83,9 +81,8 @@
   background: #bd1940;
   color: white;
 }
-.community-heading .community-storage-toggle:hover { background: #d4dff9; }
+.community-controls { margin: 0 4px 8px; }
 .community-storage {
-  margin: 0 4px 8px;
   padding: 8px 10px;
   border: 1px solid #dbe1fc;
   border-radius: 10px;
@@ -114,15 +111,11 @@
   color: #354c81;
   font-size: inherit;
 }
-.storage-actions .storage-reset { background: #fce4ea; color: #882447; }
-.storage-actions button:not(:disabled):hover { text-decoration: underline; cursor: pointer; }
 .storage-actions button:disabled { opacity: 0.65; }
 .storage-status:not(:empty) { margin-top: 6px; }
 .timeline-options .local-connect,
 .timeline-options .timeline-enable,
 .timeline-options .timeline-disable {
-  background: #5472bc;
-  color: white;
   white-space: nowrap;
 }
 .timeline-options {
@@ -132,10 +125,15 @@
   font-size: 12px;
   line-height: 17px;
   color: #354465;
-  margin-bottom: 8px;
 }
 .timeline-options p { margin: 0 0 6px; }
-.timeline-policy { margin: 0 0 8px; }
+.timeline-policy, .local-connection, .timeline-consent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.timeline-policy, .timeline-consent { flex-wrap: wrap; }
 .timeline-policy input {
   width: 56px;
   color: inherit;
@@ -151,7 +149,6 @@
   color: #43577d;
 }
 .timeline-queue {
-  margin: 0 4px 8px;
   padding: 7px 9px;
   border: 1px solid #dbe1fc;
   border-radius: 10px;
@@ -182,14 +179,8 @@
 .timeline-queue .timeline-retry {
   margin: 2px 8px 2px 0;
   padding: 5px 9px;
-  background: #405eaa;
-  color: white;
   font-weight: 700;
   white-space: nowrap;
-}
-.timeline-queue .timeline-retry:disabled {
-  background: #d8e1f5;
-  color: #455677;
 }
 .timeline-loading { background: white; border-radius: 12px; margin-bottom: 8px; }
 .timeline-loading button { margin-left: auto; }
@@ -203,10 +194,14 @@
 }
 @keyframes timeline-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .timeline-spinner { animation: none; } }
-.local-connection { display: flex; align-items: center; gap: 6px; margin: 0 4px 7px; }
-.local-code {
+.local-code-field {
+  position: relative;
   min-width: 0;
   flex: 1;
+}
+.local-code {
+  display: block;
+  width: 100%;
   height: 34px;
   padding: 5px 9px;
   border: 1px solid #dbe1fc;
@@ -216,6 +211,20 @@
   font: inherit;
   text-align: left;
 }
+.local-code-hint {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  bottom: 0;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  color: #546684;
+  font-size: 11px;
+  line-height: 13px;
+  pointer-events: none;
+}
 button.post-name {
   background: transparent;
   border: 0;
@@ -223,15 +232,24 @@ button.post-name {
   color: #405eaa;
 }
 .ai-usage { margin: 0 4px 7px; }
-.community-ai-action:not(:disabled) {
+button.community-ai-action {
   background: #90abfb;
   color: #fff;
   cursor: pointer;
 }
-.community-ai-action:not(:disabled):hover,
-.community-ai-action.is-hovered:not(:disabled) {
+button.community-ai-action:hover,
+button.community-ai-action.is-hovered {
   background: #4263d6;
   box-shadow: 0 2px 6px rgba(25, 32, 60, .3);
+}
+button.storage-reset { background: #fca9be; }
+button.storage-reset:hover,
+button.storage-reset.is-hovered { background: #c63660; }
+button.community-ai-action:disabled {
+  background: #d8e1f5;
+  color: #455677;
+  box-shadow: none;
+  cursor: default;
 }
 .fan-reply { font-size: 11px; color: #405eaa; margin-top: 4px; word-break: break-all; }
 .usage-detail, .fan-profile {
