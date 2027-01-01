@@ -289,7 +289,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         }
     }
 
-    async function sendRequest(token, timeout) {
+    async function sendRequest(token, timeout, onDispatch) {
         // Background payouts have a separate mailbox from foreground phone actions.
         var sale = token.indexOf('sale_') === 0;
         if (sale ? pendingSale : pendingReply) throw new Error(ZoiPopText('이전 요청이 처리 중입니다.'));
@@ -301,6 +301,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         if (sale) pendingSale = pending;
         else pendingReply = pending;
         try {
+            if (onDispatch) onDispatch();
             await windowConfig(sale ? 'sale' : 'request', token);
             timer = setTimeout(pending.resolve, timeout);
             if (!replyEvents) {

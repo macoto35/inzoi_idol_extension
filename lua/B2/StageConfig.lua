@@ -324,6 +324,7 @@ function M.on_lua_message(self, kind, token, content)
     if not id or token == lastToken then return end
     id = tonumber(id)
     lastToken = token
+    local saleStarted = false
     local ok, err = pcall(function()
         local age = os.time() - math.floor(tonumber(stamp) / 1000)
         assert(age >= 0 and age <= 3, 'Expired request')
@@ -333,7 +334,11 @@ function M.on_lua_message(self, kind, token, content)
             assert(type(require('GoodsSale').settle) == 'function', 'GoodsSale unavailable')
             return 'ready'
         end
-        if action == 'sale' then return require('GoodsSale').settle(actor, tonumber(price), recipients) end
+        if action == 'sale' then
+            local settle = require('GoodsSale').settle
+            saleStarted = true
+            return settle(actor, tonumber(price), recipients)
+        end
         if recipients then return openFanGifts(actor, recipients) end
         if action == 'vacancy' or action == 'recruit' then
             if not hasVacancy(actor) then return 'full' end
@@ -345,7 +350,7 @@ function M.on_lua_message(self, kind, token, content)
             executeAction(actor, action)
         end
     end)
-    local status = ok and (err or 'sent') or 'failed'
+    local status = ok and (err or 'sent') or (action == 'sale' and not saleStarted and 'unpaid' or 'failed')
     local reply = token .. '_' .. status
     print('[ZoiPop] B2 reply ' .. reply .. (ok and '' or ' ' .. tostring(err)))
     -- Send directly to the phone even if the B1 character is not bound.

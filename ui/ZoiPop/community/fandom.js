@@ -105,7 +105,7 @@ window.ZoiPopFandom = (function () {
                     (en ? 'Loyalty ' : '충성도 ') + fan.loyalty];
                 if (event) profile.push(en ? event : { join: '입덕', return: '재입덕', switch: '최애 변경' }[event]);
                 if (memory.length) profile.push((en ? 'Memory ' : '기억 ') + memory.join(', '));
-                slots.push({ index: index, profile: profile, replyTo: reply ? slots[first - 1].index : null });
+                slots.push({ index: index, snapshot: profile.join(' · '), replyTo: reply ? slots[first - 1].index : null });
                 writers.push([slots.length, id, reply ? first : 0, event]);
                 fan.memory = fan.memory.slice(-1).concat({ by: author, topic: topic });
             });
@@ -116,7 +116,7 @@ window.ZoiPopFandom = (function () {
             batch: { group: job.group, members: job.members, fans: fans, newFans: newFans, posts: posts } };
     }
 
-    function resolve(plan, generated) {
+    function resolve(plan, generated, team) {
         if (!Array.isArray(generated) || generated.length !== plan.batch.newFans.length) return null;
         var fans = plan.state.fans;
         var names = new Set();
@@ -141,12 +141,125 @@ window.ZoiPopFandom = (function () {
             fan.voice = voice;
         }
         return plan.slots.map(function (slot) {
-            var fan = fans[slot.index];
-            return { name: fan.name, handle: fan.handle,
-                fan: [fan.voice].concat(slot.profile).join(' · '),
-                replyTo: slot.replyTo === null ? '' : fans[slot.replyTo].handle };
+            var reaction = { fanTeam: team, fanId: 'f' + (slot.index + 1), fanSnapshot: slot.snapshot };
+            if (slot.replyTo !== null) reaction.fanReplyId = 'f' + (slot.replyTo + 1);
+            return reaction;
         });
     }
 
-    return { plan: plan, resolve: resolve };
+    function findFan(fandom, team, id) {
+        if (!fandom || !Object.prototype.hasOwnProperty.call(fandom, team) ||
+            typeof id !== 'string' || !/^f[1-9][0-9]*$/.test(id)) return null;
+        var group = fandom[team];
+        return group && Array.isArray(group.fans) ? group.fans[Number(id.slice(1)) - 1] : null;
+    }
+
+    function fanHandle(fan, id) {
+        return fan && fan.handle ||
+            (typeof id === 'string' && /^f[1-9][0-9]*$/.test(id) ? '@zoi_fan_' + id.slice(1) : '');
+    }
+
+    function display(post, fandom) {
+        if (!post.fanTeam || !post.fanId) return post;
+        var fan = findFan(fandom, post.fanTeam, post.fanId);
+        var handle = fanHandle(fan, post.fanId);
+        var reply = post.fanReplyId && findFan(fandom, post.fanTeam, post.fanReplyId);
+        return {
+            name: fan && fan.name || post.name || handle,
+            handle: handle,
+            fan: [fan && fan.voice, post.fanSnapshot].filter(Boolean).join(' · ') || post.fan,
+            replyTo: post.fanReplyId ? fanHandle(reply, post.fanReplyId) : post.replyTo
+        };
+    }
+
+    function mapCommunityPosts(state, convert) {
+        var community = state.community;
+        if (!community) return;
+        var next = community;
+        Object.keys(community).forEach(function (author) {
+            var groups = community[author];
+            if (!Array.isArray(groups)) return;
+            var changed = false;
+            var nextGroups = groups.map(function (group) {
+                if (!group || !Array.isArray(group.posts)) return group;
+                var posts = group.posts.map(function (post) { return post && post.ai ? convert(post) : post; });
+                if (posts.every(function (post, i) { return post === group.posts[i]; })) return group;
+                changed = true;
+                return Object.assign({}, group, { posts: posts });
+            });
+            if (!changed) return;
+            if (next === community) next = Object.assign({}, community);
+            next[author] = nextGroups;
+        });
+        if (next !== community) state.community = next;
+    }
+
+    function matchesLegacy(post, fan) {
+        return fan && post.handle === fan.handle && post.name === fan.name &&
+            typeof post.fan === 'string' && typeof fan.voice === 'string' &&
+            fan.voice && post.fan.indexOf(fan.voice + ' · ') === 0;
+    }
+
+    function migrate(state, bytes) {
+        if (state.communityFanRefs || !state.community || !state.fandom || !bytes) return;
+        var fandom = state.fandom;
+        var byHandle = new Map();
+        Object.keys(fandom).forEach(function (team) {
+            var group = fandom[team];
+            if (!group || group.version !== 2 || !Array.isArray(group.fans)) return;
+            group.fans.forEach(function (fan, i) {
+                if (!fan || !fan.handle) return;
+                var matches = byHandle.get(fan.handle);
+                if (!matches) byHandle.set(fan.handle, matches = []);
+                matches.push({ team: team, id: 'f' + (i + 1), fan: fan });
+            });
+        });
+        var staged = { community: state.community };
+        mapCommunityPosts(staged, function (post) {
+            if (post.fanTeam || post.fanArchived || typeof post.fan !== 'string' || !post.name || !post.handle) return post;
+            // Older posts carry neither the team key nor the fan id. Preserve ambiguous identities verbatim.
+            var matches = (byHandle.get(post.handle) || []).filter(function (entry) {
+                return matchesLegacy(post, entry.fan);
+            });
+            if (matches.length !== 1) return post;
+            var match = matches[0];
+            var snapshot = post.fan.slice(match.fan.voice.length + ' · '.length);
+            if (!/^(?:Bias .+ · Loyalty \d+|최애 .+ · 충성도 \d+)(?: · |$)/.test(snapshot)) return post;
+            var next = Object.assign({}, post, { fanTeam: match.team, fanId: match.id, fanSnapshot: snapshot });
+            delete next.name;
+            delete next.handle;
+            delete next.fan;
+            var replies = (byHandle.get(post.replyTo) || []).filter(function (entry) { return entry.team === match.team; });
+            if (replies.length === 1) {
+                next.fanReplyId = replies[0].id;
+                delete next.replyTo;
+            } else if (!post.replyTo) delete next.replyTo;
+            return next;
+        });
+        if (staged.community === state.community) return;
+        staged.communityFanRefs = 1;
+        if (bytes(staged) >= bytes({ community: state.community })) return;
+        state.community = staged.community;
+        state.communityFanRefs = staged.communityFanRefs;
+    }
+
+    function detachTeam(state, team) {
+        var group = !state.communityFanRefs && (state.fandom || {})[team];
+        var legacyFans = group && group.version === 2 && Array.isArray(group.fans) ? group.fans : [];
+        mapCommunityPosts(state, function (post) {
+            if (post.fanTeam !== team) {
+                // A later load must not match an old post solely because this team was removed.
+                if (post.fanTeam || post.fanArchived || !legacyFans.some(function (fan) { return matchesLegacy(post, fan); })) return post;
+                return Object.assign({}, post, { fanArchived: true });
+            }
+            var next = Object.assign({}, post, display(post, state.fandom), { fanArchived: true });
+            delete next.fanTeam;
+            delete next.fanId;
+            delete next.fanSnapshot;
+            delete next.fanReplyId;
+            return next;
+        });
+    }
+
+    return { plan: plan, resolve: resolve, display: display, migrate: migrate, detachTeam: detachTeam };
 })();

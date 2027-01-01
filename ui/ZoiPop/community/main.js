@@ -6,12 +6,25 @@ window.mountZoiPopCommunity = function (main, api) {
         '<h2 class="community-title">' + ZoiPopText('팬 커뮤') + '</h2>' +
         '<div class="timeline-buttons">' +
             '<span class="timeline-indicator" role="status">AI OFF</span>' +
-            '<button type="button" class="timeline-settings" aria-expanded="false">' + ZoiPopText('AI 설정') + '</button>' +
+            '<button type="button" class="timeline-settings community-ai-action" aria-expanded="false">' + ZoiPopText('AI 설정') + '</button>' +
+            '<button type="button" class="community-storage-toggle" aria-expanded="false" aria-controls="community-storage-panel">' + ZoiPopText('저장 관리') + '</button>' +
         '</div>' +
     '</div>' +
+    '<section id="community-storage-panel" class="community-storage" style="display:none">' +
+        '<dl class="storage-measurements">' +
+            '<dt>' + ZoiPopText('ZoiPop 전체 저장') + '</dt><dd class="storage-total"></dd>' +
+            '<dt>' + ZoiPopText('팬 커뮤 저장') + '</dt><dd class="storage-used"></dd>' +
+        '</dl>' +
+        '<div class="storage-meter" aria-hidden="true"><div class="storage-fill"></div></div>' +
+        '<div class="storage-actions">' +
+            '<button type="button" class="storage-clean">' + ZoiPopText('오래된 기록 정리') + '</button>' +
+            '<button type="button" class="storage-reset">' + ZoiPopText('팬 커뮤 기록 초기화') + '</button>' +
+        '</div>' +
+        '<div class="storage-status" role="status"></div>' +
+    '</section>' +
     '<div class="timeline-queue">' +
         '<div class="timeline-queue-actions">' +
-            '<button type="button" class="timeline-retry" aria-describedby="timeline-retry-reason" disabled>' + ZoiPopText('생성 / 재시도') + '</button>' +
+            '<button type="button" class="timeline-retry community-ai-action" aria-describedby="timeline-retry-reason" disabled>' + ZoiPopText('생성 / 재시도') + '</button>' +
             '<span class="timeline-count">' + ZoiPopText('대기 중인 버블리 글 ') + '0</span>' +
         '</div>' +
         '<div id="timeline-retry-reason" role="status" style="display:none"></div>' +
@@ -19,7 +32,7 @@ window.mountZoiPopCommunity = function (main, api) {
     '<div class="timeline-options" style="display:none">' +
         '<div class="local-connection">' +
             '<input class="local-code" type="password" autocomplete="off" aria-label="' + ZoiPopText('로컬 연결 코드') + '" placeholder="' + ZoiPopText('로컬 연결 코드') + '">' +
-            '<button type="button" class="local-connect">' + ZoiPopText('연결') + '</button>' +
+            '<button type="button" class="local-connect community-ai-action">' + ZoiPopText('연결') + '</button>' +
         '</div>' +
         '<div class="timeline-policy">' +
             '<label>' + ZoiPopText('일일 생성 요청 한도 (최대 100)') + ' <input class="timeline-limit" type="text" inputmode="numeric" value="10" disabled></label>' +
@@ -27,21 +40,21 @@ window.mountZoiPopCommunity = function (main, api) {
         '<p>' + ZoiPopText('새 글은 대기열에 쌓입니다. 생성 / 재시도를 누르면 그때 대기 중인 글의 AI 반응을 생성합니다.') + '</p>' +
         '<div class="timeline-consent">' +
             '<p>' + ZoiPopText('생성 / 재시도를 누르면 대기열에 있는 팀원들의 버블리 글과 태그, 활동명, 팀 이름, 가상 팬 정보를 Codex에 보냅니다. 구독 사용량이 소모됩니다.') + '</p>' +
-            '<button type="button" class="timeline-enable">' + ZoiPopText('새 글에 AI 켜기') + '</button>' +
+            '<button type="button" class="timeline-enable community-ai-action">' + ZoiPopText('새 글에 AI 켜기') + '</button>' +
         '</div>' +
         '<div class="timeline-opt-out" style="display:none">' +
             '<p id="timeline-disable-warning">' + ZoiPopText('AI를 끄면 이 팀의 생성 대기열이 삭제됩니다.') + '</p>' +
-            '<button type="button" class="timeline-disable" aria-describedby="timeline-disable-warning">' + ZoiPopText('팀 AI 끄기') + '</button>' +
+            '<button type="button" class="timeline-disable community-ai-action" aria-describedby="timeline-disable-warning">' + ZoiPopText('팀 AI 끄기') + '</button>' +
         '</div>' +
     '</div>' +
     '<div class="connection-status" role="status"></div>' +
     '<div class="timeline-status" role="status"></div>' +
-    '<button type="button" class="ai-usage"></button>' +
+    '<button type="button" class="ai-usage community-ai-action"></button>' +
     '<div class="usage-detail" style="display:none"></div>' +
     '<article class="fan-post timeline-loading" hidden aria-busy="true">' +
         '<span class="timeline-spinner" aria-hidden="true"></span>' +
         '<span class="timeline-progress" role="status"></span>' +
-        '<button type="button" class="timeline-cancel">' + ZoiPopText('생성 취소') + '</button>' +
+        '<button type="button" class="timeline-cancel community-ai-action">' + ZoiPopText('생성 취소') + '</button>' +
     '</article>' +
     '<div class="community-status" role="status"></div>' +
     '<div class="community-list"></div>';
@@ -55,6 +68,28 @@ window.mountZoiPopCommunity = function (main, api) {
     var renderedPosts = new WeakMap();
     var now;
     var LIMIT = 50;
+    var storageTools = window.ZoiPopCommunityStorage;
+    var storageSelection = 0;
+    var storage = storageTools.mount(main, api, {
+        clock: clock,
+        context: function () {
+            var team = api.activeTeam;
+            return [version, storageSelection, api.currentId, storageTools.teamKey(team), team && team.ids.join(',')].join('|');
+        },
+        busy: function () { return loading || (timeline && timeline.busy()); },
+        redraw: function () {
+            if (current && current === api.currentId) {
+                rows = viewRows(current);
+                render(notice);
+            }
+        }
+    });
+    var onTeamDisbanded = api.onTeamDisbanded;
+    api.onTeamDisbanded = function (team) {
+        if (onTeamDisbanded) onTeamDisbanded(team);
+        try { storageTools.recordDisband(team); }
+        catch (error) { console.warn('[ZoiPop] Could not record team disbandment for community cleanup', error); }
+    };
 
     function setStatus(message) {
         status.textContent = message;
@@ -173,7 +208,7 @@ window.mountZoiPopCommunity = function (main, api) {
         });
     }
 
-    async function merge(existing, data, minute, request, author) {
+    async function merge(existing, data, minute, request, author, eligible) {
         var groups = existing.slice();
         var newest = data.feeds[0];
         if (!newest) return existing;
@@ -197,8 +232,8 @@ window.mountZoiPopCommunity = function (main, api) {
         var full = saved.length >= LIMIT;
         // Seventeen sources supply at least 50 reactions. Never replay older sources as new.
         var regularCount = Math.ceil(LIMIT / 3);
-        var pendingSources = timeline ? new Set(timeline.scanCandidates(author, data.feeds)) : new Set();
-        var candidates = data.feeds.filter(function (feed, index) { return index < regularCount || pendingSources.has(feed); });
+        var pendingSources = timeline ? new Set(timeline.scanCandidates(author, eligible)) : new Set();
+        var candidates = eligible.filter(function (feed, index) { return index < regularCount || pendingSources.has(feed); });
         var memories = window.ZoiPopTopics.history(data.feeds);
         for (var i = 0; i < candidates.length; i++) {
             var feed = candidates[i];
@@ -236,6 +271,7 @@ window.mountZoiPopCommunity = function (main, api) {
                 fame: data.fame, reputation: data.reputation,
                 photo: feed.photo, posts: window.ZoiPopReactions(feed, data.followers, recent, idol, partners)
             };
+            if (team) feed.standardGroup.team = storageTools.teamKey(team);
             groups.push(feed.standardGroup);
         }
         // Count delayed posts too. Store the original quote only once per source.
@@ -276,27 +312,26 @@ window.mountZoiPopCommunity = function (main, api) {
             .replace(/[\uFE0E\uFE0F\u200D]/g, '');
     }
 
-    function renderPost(row) {
+    function renderPost(row, display, parent) {
         var post = row.post;
         var source = row.source;
         var card = document.createElement('article');
         card.className = 'fan-post';
         var header = add(card, 'div', 'post-header', '');
-        var name = add(header, post.fan ? 'button' : 'span', 'post-name', post.name);
-        if (post.fan) {
+        var name = add(header, display.fan ? 'button' : 'span', 'post-name', display.name);
+        if (display.fan) {
             name.type = 'button';
-            var profile = add(card, 'div', 'fan-profile', post.fan);
+            var profile = add(card, 'div', 'fan-profile', display.fan);
             profile.style.display = 'none';
             name.addEventListener('click', function () {
                 profile.style.display = profile.style.display === 'none' ? 'block' : 'none';
             });
         }
         if (post.ai) add(header, 'span', 'post-ai', 'AI');
-        add(header, 'span', 'post-handle', post.handle);
+        add(header, 'span', 'post-handle', display.handle);
         row.time = add(header, 'span', 'post-time', timeLabel(post));
-        if (post.replyTo) {
-            var parent = source.posts.find(function (p) { return p.handle === post.replyTo; });
-            add(card, 'div', 'fan-reply', '↳ ' + post.replyTo + (parent ? '  “' + displayText(parent.text) + '”' : ''));
+        if (display.replyTo) {
+            add(card, 'div', 'fan-reply', '↳ ' + display.replyTo + (parent ? '  “' + displayText(parent.text) + '”' : ''));
         }
         add(card, 'div', 'post-body', displayText(post.text));
         var quote = add(card, 'div', 'post-quote', '');
@@ -333,6 +368,7 @@ window.mountZoiPopCommunity = function (main, api) {
         var nextNode = list.firstChild;
         var hasPending = false;
         var visible = {};
+        var fandom = wf.state.fandom;
         rows.forEach(function (row) {
             if (timeline && timeline.isPending(row.post)) {
                 hasPending = true;
@@ -342,16 +378,20 @@ window.mountZoiPopCommunity = function (main, api) {
             visible[row.member] = (visible[row.member] || 0) + 1;
             if (visible[row.member] > LIMIT) return;
             var post = row.post;
-            var parent = post.replyTo && row.source.posts.find(function (item) { return item.handle === post.replyTo; });
-            var signature = JSON.stringify([post.name, post.handle, post.text, post.ai,
-                post.replyTo, parent && parent.text, post.fan, row.author]);
+            var display = window.ZoiPopFandom ? window.ZoiPopFandom.display(post, fandom) : post;
+            var parent = display.replyTo && row.source.posts.find(function (item) {
+                var writer = window.ZoiPopFandom ? window.ZoiPopFandom.display(item, fandom) : item;
+                return writer.handle === display.replyTo;
+            });
+            var signature = JSON.stringify([display.name, display.handle, post.text, post.ai,
+                display.replyTo, parent && parent.text, display.fan, row.author]);
             var cached = renderedPosts.get(post);
             if (!cached || cached.signature !== signature) {
                 if (cached && cached.card.parentNode === list) {
                     if (cached.card === nextNode) nextNode = nextNode.nextSibling;
                     list.removeChild(cached.card);
                 }
-                cached = { card: renderPost(row), time: row.time, signature: signature };
+                cached = { card: renderPost(row, display, parent), time: row.time, signature: signature };
                 renderedPosts.set(post, cached);
             }
             row.time = cached.time;
@@ -366,6 +406,7 @@ window.mountZoiPopCommunity = function (main, api) {
         }
         setStatus(message || (list.firstChild || hasPending ? '' : ZoiPopText('버블리에 소식을 올리면 여기에 팬들의 반응이 모여요.')));
         main.scrollTop = top;
+        storage.update();
     }
 
     async function clock() {
@@ -373,10 +414,6 @@ window.mountZoiPopCommunity = function (main, api) {
         var value = time.day * 1440 + time.hour * 60 + Number(time.minute);
         if (!Number.isSafeInteger(value)) throw new Error(ZoiPopText('게임 시간 확인 실패'));
         return value;
-    }
-
-    function fits() {
-        return encodeURIComponent(JSON.stringify(wf.state)).replace(/%../g, '.').length <= 990000;
     }
 
     function viewRows(id) {
@@ -399,9 +436,11 @@ window.mountZoiPopCommunity = function (main, api) {
         var pref = timeline && timeline.setting();
         var ids = timeline ? timeline.members(id) : [id];
         var store = wf.state.community || (wf.state.community = {});
+        var archive = wf.state.communityStorage;
         var entries = [], failed = false;
         function stale() {
-            return request !== version || id !== api.currentId || (timeline && pref !== timeline.setting());
+            return request !== version || id !== api.currentId || store !== wf.state.community ||
+                archive !== wf.state.communityStorage || (timeline && pref !== timeline.setting());
         }
         for (var i = 0; i < ids.length; i++) {
             var author = ids[i];
@@ -417,12 +456,17 @@ window.mountZoiPopCommunity = function (main, api) {
             var groups = store[author] || [];
             if (incremental && (!data.feeds.length || (groups.some(function (g) { return g.id === data.feeds[0].id; }) &&
                 !(timeline && timeline.needsScan(author, data.feeds[0]))))) continue;
-            var next = await merge(groups, data, minute, request, author);
-            entries.push({ id: author, feeds: data.feeds, before: groups, groups: next });
+            var last = pref && pref.cursors && pref.cursors[author];
+            var eligible = data.feeds.filter(function (feed) {
+                return !storageTools.suppresses(archive, author, feed) || (last && timeline.needsScan(author, feed));
+            });
+            // A member without a consent cursor must be baselined against the real mailbox.
+            var next = await merge(groups, data, minute, request, author, eligible);
+            entries.push({ id: author, feeds: last ? eligible : data.feeds, before: groups, groups: next });
         }
         if (stale() || (incremental && !entries.length)) return;
         entries.forEach(function (entry) { store[entry.id] = entry.groups; });
-        if (!fits()) {
+        if (!storageTools.fits()) {
             entries.forEach(function (entry) { store[entry.id] = entry.before; });
             throw new Error(ZoiPopText('저장 공간이 부족해 새 글을 저장하지 못했어요.'));
         }
@@ -435,6 +479,7 @@ window.mountZoiPopCommunity = function (main, api) {
 
     async function onAppOpen() {
         var id = api.currentId;
+        storageTools.markActive(api.activeTeam);
         if (!timeline || !id || !wf.state.communityAI) return;
         timeline.bind(id);
         if (!timeline.enabled(id)) {
@@ -475,7 +520,10 @@ window.mountZoiPopCommunity = function (main, api) {
                 }
             } finally {
                 if (polling === request) polling = null;
-                if (request === version) resume();
+                if (request === version) {
+                    storage.update();
+                    resume();
+                }
             }
         }, 3000);
     }
@@ -504,6 +552,7 @@ window.mountZoiPopCommunity = function (main, api) {
             main.scrollTop = 0;
         }
         current = id;
+        storageTools.markActive(api.activeTeam);
         if (timeline) timeline.bind(id);
         rows = [];
         if (!id) {
@@ -542,15 +591,18 @@ window.mountZoiPopCommunity = function (main, api) {
     window._onStateLoaded = function (state) {
         stop();
         if (timeline) timeline.reset();
+        storage.close();
 
         current = now = null;
         rows = [];
         publishedPosts = new WeakSet();
         renderedPosts = new WeakMap();
         list.innerHTML = '';
+        if (window.ZoiPopFandom) window.ZoiPopFandom.migrate(state, storageTools.bytes);
         if (restore) restore(state);
         if (main.style.display !== 'none') refresh();
     };
+    if (window.ZoiPopFandom) window.ZoiPopFandom.migrate(wf.state, storageTools.bytes);
     if (window.ZoiPopAI) {
         try {
             timeline = window.ZoiPopAI.mount(main, api, readFeeds, function () {
@@ -558,9 +610,12 @@ window.mountZoiPopCommunity = function (main, api) {
                     rows = viewRows(current);
                     render(notice);
                 }
-            }, fits);
+            }, storageTools.fits);
         } catch (error) { console.warn('[ZoiPop] AI timeline unavailable'); }
     }
     return { onAppOpen: onAppOpen, refresh: refresh, resume: resume, stop: stop,
-        selectionChanged: function (id) { if (timeline) timeline.selectionChanged(id); } };
+        selectionChanged: function (id) {
+            if (id && id !== current) storageSelection++;
+            if (timeline) timeline.selectionChanged(id);
+        } };
 };

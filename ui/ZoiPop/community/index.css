@@ -19,7 +19,7 @@
 }
 .timeline-loading[hidden] { display: none; }
 
-.timeline-buttons button, .timeline-options button, .timeline-queue button, .timeline-loading button, .timeline-indicator {
+.timeline-buttons button, .timeline-options button, .timeline-queue button, .timeline-loading button, .community-ai-action, .timeline-indicator {
   background: #e5ebfa;
   color: #3c5388;
   border: 0;
@@ -40,19 +40,47 @@
   background: #bd1940;
   color: white;
 }
-.community-heading button:hover { background: #d4dff9; }
+.community-heading .community-storage-toggle:hover { background: #d4dff9; }
+.community-storage {
+  margin: 0 4px 8px;
+  padding: 8px 10px;
+  border: 1px solid #dbe1fc;
+  border-radius: 10px;
+  background: #f0f4ff;
+  color: #354465;
+  font-size: 11px;
+  line-height: 16px;
+}
+.storage-measurements { margin: 0; }
+.storage-measurements dt { font-weight: 600; }
+.storage-measurements dd { margin: 0 0 4px; }
+.storage-meter {
+  height: 5px;
+  margin: 6px 0 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #dbe1fc;
+}
+.storage-fill { height: 100%; background: #5472bc; }
+.storage-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.storage-actions button {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: #e0e8fc;
+  color: #354c81;
+  font-size: inherit;
+}
+.storage-actions .storage-reset { background: #fce4ea; color: #882447; }
+.storage-actions button:not(:disabled):hover { text-decoration: underline; cursor: pointer; }
+.storage-actions button:disabled { opacity: 0.65; }
+.storage-status:not(:empty) { margin-top: 6px; }
 .timeline-options .local-connect,
 .timeline-options .timeline-enable,
 .timeline-options .timeline-disable {
   background: #5472bc;
   color: white;
   white-space: nowrap;
-}
-.timeline-options .local-connect:not(:disabled):hover,
-.timeline-options .timeline-enable:not(:disabled):hover,
-.timeline-options .timeline-disable:not(:disabled):hover {
-  background: #405eaa;
-  cursor: pointer;
 }
 .timeline-options {
   background: #f0f4ff;
@@ -99,10 +127,6 @@
   font-weight: 700;
   white-space: nowrap;
 }
-.timeline-queue .timeline-retry:not(:disabled):hover {
-  background: #2d4789;
-  cursor: pointer;
-}
 .timeline-queue .timeline-retry:disabled {
   background: #d8e1f5;
   color: #455677;
@@ -132,13 +156,23 @@
   font: inherit;
   text-align: left;
 }
-.ai-usage, button.post-name {
+button.post-name {
   background: transparent;
   border: 0;
   padding: 0;
   color: #405eaa;
 }
-.ai-usage { margin: 0 4px 7px; font-size: 11px; }
+.ai-usage { margin: 0 4px 7px; }
+.community-ai-action:not(:disabled) {
+  background: #90abfb;
+  color: #fff;
+  cursor: pointer;
+}
+.community-ai-action:not(:disabled):hover,
+.community-ai-action.is-hovered:not(:disabled) {
+  background: #4263d6;
+  box-shadow: 0 2px 6px rgba(25, 32, 60, .3);
+}
 .fan-reply { font-size: 11px; color: #405eaa; margin-top: 4px; word-break: break-all; }
 .usage-detail, .fan-profile {
   padding: 8px;

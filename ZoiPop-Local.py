@@ -12,10 +12,13 @@ import subprocess
 import threading
 import time
 from collections import deque
+from urllib.parse import unquote, urlsplit
 
 
 ADDRESS = ("127.0.0.1", 18765)
-MODEL = "gpt-6.1-terra"
+CONFIG_FILE = Path(__file__).with_suffix(".json")
+DEFAULT_CONFIG = {"model": "gpt-6.1-terra", "generation_timeout_seconds": 600, "login_timeout_seconds": 8}
+CONFIG = DEFAULT_CONFIG
 FAN_LIMIT = 20
 BATCH_LIMIT = 60
 DAILY_LIMIT = 100
@@ -47,6 +50,28 @@ class LocalError(Exception):
         super().__init__(code)
         self.status = status
         self.code = code
+
+
+def load_config():
+    try:
+        configured = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return DEFAULT_CONFIG.copy()
+    if not isinstance(configured, dict):
+        raise ValueError("Expected a JSON object")
+    unknown = configured.keys() - DEFAULT_CONFIG.keys()
+    if unknown:
+        raise ValueError(f"Unknown setting: {min(unknown)!r}")
+    config = {**DEFAULT_CONFIG, **configured}
+    model = config["model"]
+    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", model):
+        raise ValueError("model must be a Codex model ID (1–100 letters, digits, dots, underscores or hyphens)")
+    # The phone allows 620 seconds for generation and 12 seconds for connection.
+    for name, maximum in (("generation_timeout_seconds", 600), ("login_timeout_seconds", 10)):
+        seconds = config[name]
+        if type(seconds) is not int or not 1 <= seconds <= maximum:
+            raise ValueError(f"{name} must be an integer between 1 and {maximum}")
+    return config
 
 
 def request_id(value):
@@ -197,7 +222,8 @@ def login_issue():
     if not codex:
         return "cli_missing"
     try:
-        result = subprocess.run([codex, "login", "status"], capture_output=True, env=ENV, timeout=8)
+        result = subprocess.run([codex, "login", "status"], capture_output=True, env=ENV,
+                                timeout=CONFIG["login_timeout_seconds"])
     except subprocess.TimeoutExpired:
         return "timeout"
     except OSError:
@@ -267,12 +293,18 @@ def usage_count():
 
 def generate(identifier, language, batch, counts, daily_limit):
     count = sum(counts)
+    korean_register = (
+        "Write every fan comment and reply in natural 반말, for both existing and new fans. "
+        "Never use 존댓말 or polite endings such as -요 and -(스)ㅂ니다, even when addressing an idol or another fan. "
+        "Keep each fan's personality while using 반말 even if their saved voice or the source text uses 존댓말. "
+        if language == "Korean" else ""
+    )
     prompt = (
         f"Write {count} distinct casual fan reactions in {language}. Posts are chronological. "
         "Member indexes are zero-based. Each writer is [reaction number, fan ID, reply-to number or 0, event]. "
         "Use existing fan voices from fans. For every ID in newFans invent one distinct fictional fan "
         f"with a nickname in {language} (max 20 characters) and a reusable voice in {language} (max 100 characters). "
-        "Keep that voice consistent in all assigned reactions. "
+        f"Keep that voice consistent in all assigned reactions. {korean_register}"
         "Keep loyalty and participation changes implicit. Recall relevant memories only. "
         "Connect related posts by different members when appropriate. Reply to the indicated fan line. "
         "Do not invent events, describe unseen photos, or use tools or files. "
@@ -288,7 +320,7 @@ def generate(identifier, language, batch, counts, daily_limit):
     args = [
         codex, "--ask-for-approval", "never", "exec", "--ephemeral", "--ignore-user-config",
         "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never",
-        "--model", MODEL, "-c", 'forced_login_method="chatgpt"', "-c", 'model_provider="openai"',
+        "--model", CONFIG["model"], "-c", 'forced_login_method="chatgpt"', "-c", 'model_provider="openai"',
         "-c", "features.shell_tool=false", "-c", "features.apps=false",
         "--no-subagents", "--web-search=disabled", "-c", "project_doc_max_bytes=0", "-",
     ]
@@ -323,7 +355,7 @@ def generate(identifier, language, batch, counts, daily_limit):
     success = False
     try:
         try:
-            output, errors = child.communicate(prompt.encode("utf-8"), timeout=600)
+            output, errors = child.communicate(prompt.encode("utf-8"), timeout=CONFIG["generation_timeout_seconds"])
         except subprocess.TimeoutExpired:
             kill_child(child)
             child.communicate()
@@ -384,6 +416,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, format, *args):
         pass
+
+    def log_request(self, code="-", size="-"):
+        method = (self.command or "-").replace(TOKEN, "[redacted]")
+        path = "-"
+        if self.command:
+            try:
+                path = urlsplit(getattr(self, "path", "")).path or "-"
+            except ValueError:
+                pass
+        if TOKEN in unquote(path):
+            path = "[redacted]"
+        safe_method = json.dumps(method)[1:-1]
+        safe_path = json.dumps(path)[1:-1]
+        print(f"{safe_method} {safe_path} {code}\n", end="", flush=True)
 
     def origin(self):
         values = self.headers.get_all("Origin", [])
@@ -534,8 +580,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    try:
+        CONFIG = load_config()
+    except (OSError, ValueError, RecursionError) as error:
+        raise SystemExit(f"{CONFIG_FILE.name}: {error}") from None
     with LocalServer(ADDRESS, Handler) as server:
-        print(f"ZoiPop ready | model={MODEL}\nConnection code: {TOKEN}", flush=True)
+        print(f"ZoiPop ready | model={CONFIG['model']}\nConnection code: {TOKEN}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
