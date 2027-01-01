@@ -12,6 +12,7 @@ import subprocess
 import threading
 import time
 from collections import deque
+from urllib.parse import unquote, urlsplit
 
 
 ADDRESS = ("127.0.0.1", 18765)
@@ -292,12 +293,18 @@ def usage_count():
 
 def generate(identifier, language, batch, counts, daily_limit):
     count = sum(counts)
+    korean_register = (
+        "Write every fan comment and reply in natural 반말, for both existing and new fans. "
+        "Never use 존댓말 or polite endings such as -요 and -(스)ㅂ니다, even when addressing an idol or another fan. "
+        "Keep each fan's personality while using 반말 even if their saved voice or the source text uses 존댓말. "
+        if language == "Korean" else ""
+    )
     prompt = (
         f"Write {count} distinct casual fan reactions in {language}. Posts are chronological. "
         "Member indexes are zero-based. Each writer is [reaction number, fan ID, reply-to number or 0, event]. "
         "Use existing fan voices from fans. For every ID in newFans invent one distinct fictional fan "
         f"with a nickname in {language} (max 20 characters) and a reusable voice in {language} (max 100 characters). "
-        "Keep that voice consistent in all assigned reactions. "
+        f"Keep that voice consistent in all assigned reactions. {korean_register}"
         "Keep loyalty and participation changes implicit. Recall relevant memories only. "
         "Connect related posts by different members when appropriate. Reply to the indicated fan line. "
         "Do not invent events, describe unseen photos, or use tools or files. "
@@ -409,6 +416,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, format, *args):
         pass
+
+    def log_request(self, code="-", size="-"):
+        method = (self.command or "-").replace(TOKEN, "[redacted]")
+        path = "-"
+        if self.command:
+            try:
+                path = urlsplit(getattr(self, "path", "")).path or "-"
+            except ValueError:
+                pass
+        if TOKEN in unquote(path):
+            path = "[redacted]"
+        safe_method = json.dumps(method)[1:-1]
+        safe_path = json.dumps(path)[1:-1]
+        print(f"{safe_method} {safe_path} {code}\n", end="", flush=True)
 
     def origin(self):
         values = self.headers.get_all("Origin", [])
