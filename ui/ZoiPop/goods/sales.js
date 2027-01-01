@@ -323,37 +323,54 @@ window.createZoiPopSales = function (api, onChange) {
         store.lastReportDay = today;
     }
 
-    async function settle(store, item, ids, slot) {
-        var actor = await api.getPossessedEntityId();
-        if (store !== state() || store.items.indexOf(item) < 0 || item.ended) return false;
+    function finishSlot(item, sale) {
+        item.lastSlot = sale.slot;
+        delete item.pendingSale;
+    }
+
+    async function settle(store, item) {
+        if (store !== wf.state.goods || store.items.indexOf(item) < 0) return false;
+        var sale = item.pendingSale;
+        var ids = sale.ids;
         settling = item;
-        item.lastSlot = slot;
-        var dispatched = false;
         try {
+            var actor = await api.getPossessedEntityId();
+            if (store !== wf.state.goods || store.items.indexOf(item) < 0) return false;
             var route = await paymentRoute(actor, ids);
-            if (await api.getPossessedEntityId() !== actor || store !== state() || item.ended) {
+            var currentActor = await api.getPossessedEntityId();
+            if (store !== wf.state.goods || store.items.indexOf(item) < 0) return false;
+            if (currentActor !== actor) {
                 throw new Error(ZoiPopText('조이 또는 팀이 변경되어 정산을 취소했습니다.'));
             }
-            dispatched = true;
             if (route === 'household') {
                 // Every recipient shares this household. Credit the total exactly once.
-                await api.cli('currency.add_money', { amount: item.price });
+                sale.dispatched = true;
+                var result = await api.cli('currency.add_money', { amount: item.price });
+                if (result === false) throw new Error(ZoiPopText('굿즈 지급 응답이 실패했습니다.'));
             } else {
                 lastStamp = Math.max(Date.now(), lastStamp + 1);
                 var token = ['sale', actor, lastStamp, item.price].concat(ids).join('_');
-                var reply = await api.sendRequest(token, 4500);
+                var reply = await api.sendRequest(token, 4500, function () { sale.dispatched = true; });
+                if (reply === token + '_unpaid') {
+                    sale.dispatched = false;
+                    throw new Error(ZoiPopText('Lua 정산 실패'));
+                }
                 if (reply !== token + '_toast' && reply !== token + '_sent') {
                     throw new Error(reply === token + '_failed' ? ZoiPopText('Lua 정산 실패') : ZoiPopText('Lua 정산 응답 없음'));
                 }
             }
-            if (store !== state()) return false;
+            if (store !== wf.state.goods) return false;
+            finishSlot(item, sale);
             item.sold++;
             delete item.warning;
-            recordSale(store, slot, item.price);
+            recordSale(store, sale.slot, item.price);
             await applySaleBuff(store, item, ids);
             return true;
         } catch (error) {
-            item.warning = (dispatched ? ZoiPopText('지급 결과 미확인 · ') : ZoiPopText('지급 전 중단 · ')) + api.errorText(error);
+            if (store !== wf.state.goods) return false;
+            if (item.pendingSale !== sale) throw error;
+            if (sale.dispatched) finishSlot(item, sale);
+            item.warning = (sale.dispatched ? ZoiPopText('지급 결과 미확인 · ') : ZoiPopText('지급 대기 · ')) + api.errorText(error);
             console.warn('[ZoiPop] 판매 정산 실패', error);
             return false;
         } finally {
@@ -365,12 +382,20 @@ window.createZoiPopSales = function (api, onChange) {
         if (running || !wf.state.goods) return;
         var store = state();
         var active = store.items.some(function (item) {
-            return !item.ended && (item.expires === null || now < item.expires || item.lastSlot < lastSlot(item.expires - 1));
+            return item.pendingSale || (!item.ended && (item.expires === null || now < item.expires || item.lastSlot < lastSlot(item.expires - 1)));
         });
         if (!active && !Object.keys(store.emotions).length &&
             (!store.dailySales || !Object.keys(store.dailySales).length)) return;
         running = true;
         try {
+            store.items.forEach(function (item) {
+                var pending = item.pendingSale;
+                if (pending && pending.dispatched) {
+                    // The save captured the request in flight. Its payment may have landed.
+                    finishSlot(item, pending);
+                    item.warning = ZoiPopText('지급 결과 미확인');
+                }
+            });
             var clock = await api.cli('environment.get_time');
             if (store !== state()) return;
             now = minutes(clock);
@@ -381,7 +406,13 @@ window.createZoiPopSales = function (api, onChange) {
             var items = store.items.slice();
             for (var i = 0; i < items.length && store === state(); i++) {
                 var item = items[i];
+                if (store.items.indexOf(item) < 0) continue;
                 var end = lastSlot(item.expires === null ? now : Math.min(now, item.expires - 1));
+                var pending = item.pendingSale;
+                if (pending) {
+                    if (pending.slot > end || !await settle(store, item)) continue;
+                    if (store !== wf.state.goods) break;
+                }
                 if (item.ended || item.lastSlot >= end) continue;
                 var key = item.careerId + '_' + item.teamId;
                 var team;
@@ -408,7 +439,10 @@ window.createZoiPopSales = function (api, onChange) {
                     var slot = item.lastSlot + 1;
                     var chance = Math.max(5, Math.min(95, base + (slot % hours.length) * increase));
                     if (Math.random() * 100 >= chance) item.lastSlot = slot;
-                    else if (!await settle(store, item, ids, slot)) break;
+                    else {
+                        item.pendingSale = { slot: slot, ids: ids };
+                        if (!await settle(store, item)) break;
+                    }
                 }
             }
             if (store === state()) await reportSales(store);
@@ -458,10 +492,10 @@ window.createZoiPopSales = function (api, onChange) {
             latestRosters[team.careerId + '_' + team.teamId] = team.ids;
             return teamItems(team);
         },
-        remove: function (item) {
+        remove: function (item, confirmedPending) {
             var items = state().items;
             var index = items.indexOf(item);
-            if (index < 0 || settling === item) return false;
+            if (index < 0 || settling === item || (item.pendingSale && item.pendingSale !== confirmedPending)) return false;
             items.splice(index, 1);
             return true;
         }

@@ -27,7 +27,11 @@ function M.on_lua_message(self, kind, reply, content)
     end
     if kind ~= 'ZoiPop.StageReply' or type(reply) ~= 'string' then return end
     local action, status = reply:match('^(%a+)_%d+_%d+_(%a+)$')
-    if reply:match('^sale_%d+_%d+_probe_%a+$') or reply:match('^sale_%d+_%d+_%d+_%d[%d_]*_%a+$') then
+    local probeStatus = reply:match('^sale_%d+_%d+_probe_(%a+)$')
+    local saleStatus = reply:match('^sale_%d+_%d+_%d+_%d[%d_]*_(%a+)$')
+    if probeStatus or saleStatus then
+        if probeStatus ~= 'ready' and probeStatus ~= 'failed' and saleStatus ~= 'sent' and
+            saleStatus ~= 'toast' and saleStatus ~= 'failed' and saleStatus ~= 'unpaid' then return end
         action, status = 'sale', 'sent'
     elseif reply:match('^gifts_%d+_%d+_%d[%d_]*_%d+_%d+_%d+$') or reply:match('^gifts_%d+_%d+_%d[%d_]*_failed$') then
         action, status = 'gifts', 'sent'

@@ -1,7 +1,7 @@
 local M = {}
 
 -- Resolve everyone before crediting any household. Keep the member order for remainders.
-function M.settle(_, price, recipients)
+local function preparePayouts(price, recipients)
     -- The sale total is fixed at registration, even if members later leave.
     assert(price >= 1 and price <= 250, 'Invalid goods price')
     local entities = inzoi.getB2Manager('FB2EntityManager')
@@ -27,6 +27,7 @@ function M.settle(_, price, recipients)
     for index, entry in ipairs(members) do
         entry.amount = entry.amount + math.floor(price / #members) + (index <= price % #members and 1 or 0)
     end
+    local commands = {}
     for _, entry in ipairs(payouts) do
         if entry.amount > 0 then
             local context = inzoi.FB2ScriptContext(entry.owner, inzoi.EB1ScriptReason.Interaction)
@@ -35,8 +36,20 @@ function M.settle(_, price, recipients)
             command.Command = inzoi.EB1ExecuteType.AddCurrency
             command.S1 = 'Mew'
             command.F1 = entry.amount
-            inzoi.FB2Script_Currency.Execute_AddCurrency(context, command)
+            commands[#commands + 1] = { context = context, command = command }
         end
+    end
+    return commands
+end
+
+function M.settle(_, price, recipients)
+    local ok, commands = pcall(preparePayouts, price, recipients)
+    if not ok then
+        print('[ZoiPop] Goods payout not started: ' .. tostring(commands))
+        return 'unpaid'
+    end
+    for _, payout in ipairs(commands) do
+        inzoi.FB2Script_Currency.Execute_AddCurrency(payout.context, payout.command)
     end
 
     -- The UI reports confirmed sales together after the final daily slot.

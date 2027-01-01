@@ -41,6 +41,41 @@
   color: white;
 }
 .community-heading button:hover { background: #d4dff9; }
+.community-storage {
+  margin: 0 4px 8px;
+  padding: 8px 10px;
+  border: 1px solid #dbe1fc;
+  border-radius: 10px;
+  background: #f0f4ff;
+  color: #354465;
+  font-size: 11px;
+  line-height: 16px;
+}
+.community-storage[hidden] { display: none; }
+.storage-measurements { margin: 0; }
+.storage-measurements dt { font-weight: 600; }
+.storage-measurements dd { margin: 0 0 4px; }
+.storage-meter {
+  height: 5px;
+  margin: 6px 0 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #dbe1fc;
+}
+.storage-fill { height: 100%; background: #5472bc; }
+.storage-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.storage-actions button {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: #e0e8fc;
+  color: #354c81;
+  font-size: inherit;
+}
+.storage-actions .storage-reset { background: #fce4ea; color: #882447; }
+.storage-actions button:not(:disabled):hover { text-decoration: underline; cursor: pointer; }
+.storage-actions button:disabled { opacity: 0.65; }
+.storage-status:not(:empty) { margin-top: 6px; }
 .timeline-options .local-connect,
 .timeline-options .timeline-enable,
 .timeline-options .timeline-disable {

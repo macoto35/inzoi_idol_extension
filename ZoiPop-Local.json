@@ -1,0 +1,5 @@
+{
+  "model": "gpt-6.1-terra",
+  "generation_timeout_seconds": 600,
+  "login_timeout_seconds": 8
+}

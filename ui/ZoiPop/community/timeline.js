@@ -497,19 +497,28 @@ window.ZoiPopAI = (function () {
 
         function commit(job, lines, slots) {
             var pref = job.approval.pref;
-            var table = wf.state.fandom || (wf.state.fandom = {});
+            var previousTable = wf.state.fandom;
+            var table = previousTable || (wf.state.fandom = {});
             var old = table[key];
             var before = job.posts.map(function (post) { return Object.assign({}, post); });
             var backlog = pref.queue;
-            job.posts.forEach(function (post, i) { Object.assign(post, slots[i], { text: lines[i], ai: true }); });
+            job.posts.forEach(function (post, i) {
+                delete post.name;
+                delete post.handle;
+                delete post.fan;
+                delete post.replyTo;
+                Object.assign(post, slots[i], { text: lines[i], ai: true });
+            });
             pref.queue = backlog.filter(function (item) { return job.records.indexOf(item) < 0; });
             table[key] = job.plan.state;
             if (fits()) return true;
             pref.queue = backlog;
-            if (old) table[key] = old;
+            if (!previousTable) delete wf.state.fandom;
+            else if (old !== undefined) table[key] = old;
             else delete table[key];
             job.posts.forEach(function (post, i) {
-                delete post.fan; delete post.replyTo; delete post.ai;
+                Object.keys(slots[i]).forEach(function (field) { delete post[field]; });
+                delete post.ai;
                 Object.assign(post, before[i]);
             });
             return false;
@@ -550,7 +559,7 @@ window.ZoiPopAI = (function () {
                 }
                 var lines = reply.requestId === job.id && readLines(reply, job.posts.length, job.items);
                 noteUsage(reply.usage);
-                var slots = lines && ZoiPopFandom.resolve(job.plan, reply.newFans);
+                var slots = lines && ZoiPopFandom.resolve(job.plan, reply.newFans, key);
                 if (!slots) throw { code: 'invalid_output' };
                 if (!commit(job, lines, slots)) throw { code: 'storage' };
                 finish(job);
@@ -621,6 +630,7 @@ window.ZoiPopAI = (function () {
         update();
         return {
             enabled: function (id) { return id === actor && !!setting(); },
+            busy: function () { return !!(loading || optingIn || active || cancellation); },
             isPending: function (post) { return !!active && active.posts.indexOf(post) >= 0; },
             selectionChanged: selectionChanged,
             observe: observe, members: members, setting: setting, keeps: keeps, needsScan: needsScan,

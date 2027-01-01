@@ -186,9 +186,16 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
             remove.setAttribute('aria-label', item.title + ZoiPopText(' 삭제'));
             remove.addEventListener('click', function () {
                 if (busy) return;
-                api.setConfirmation('‘' + item.title + ZoiPopText('’ 굿즈와 판매 기록을 삭제하시겠습니까?'), function () {
+                var pending = item.pendingSale;
+                var message = pending ? ZoiPopText('’ 굿즈와 판매 기록을 삭제하고 대기 중인 지급을 포기하시겠습니까?') :
+                    ZoiPopText('’ 굿즈와 판매 기록을 삭제하시겠습니까?');
+                api.setConfirmation('‘' + item.title + message, function () {
                     if (api.activeTeam !== team) return;
-                    notice.textContent = sales.remove(item) ? '' : ZoiPopText('정산 중입니다. 잠시 후 다시 시도해 주세요.');
+                    if (item.pendingSale && item.pendingSale !== pending) {
+                        notice.textContent = ZoiPopText('삭제 확인 중 새 지급이 대기 중입니다. 다시 확인해 주세요.');
+                        return;
+                    }
+                    notice.textContent = sales.remove(item, pending) ? '' : ZoiPopText('정산 중입니다. 잠시 후 다시 시도해 주세요.');
                     renderList();
                 });
             });
