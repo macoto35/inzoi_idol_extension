@@ -364,10 +364,11 @@ window.ZoiPopCommunityStorage = (function () {
         async function run(erase, isCurrent) {
             var token = {};
             operation = token;
-            status.textContent = ZoiPopText('정리할 팬 커뮤 기록을 확인하고 있어요.');
-            update();
+            var endLoading = erase ? null : hooks.beginOperationLoading('정리할 팬 커뮤 기록을 확인하고 있어요.');
             function valid() { return operation === token && isCurrent(); }
             try {
+                status.textContent = ZoiPopText('정리할 팬 커뮤 기록을 확인하고 있어요.');
+                update();
                 var state = wf.state;
                 var minute = null, teams = { teams: new Set(), active: new Set(), incomplete: false };
                 if (!erase) {
@@ -406,6 +407,7 @@ window.ZoiPopCommunityStorage = (function () {
                 if (valid()) status.textContent = ZoiPopText('팬 커뮤 저장 기록을 정리하지 못했어요.');
                 console.warn('[ZoiPop] Community storage maintenance failed', error);
             } finally {
+                if (endLoading) endLoading();
                 if (operation === token) {
                     operation = null;
                     if (!isCurrent()) status.textContent = '';

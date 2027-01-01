@@ -26,6 +26,17 @@
   animation: zoipop-spin .8s linear infinite;
 }
 
+.loading-action {
+  margin-top: 12px;
+  padding: 6px 12px;
+  border: 1px solid #dfceff;
+  border-radius: 8px;
+  background: #fff;
+  color: #30254a;
+  font: inherit;
+  cursor: pointer;
+}
+
 @keyframes zoipop-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }

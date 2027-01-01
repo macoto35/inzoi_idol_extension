@@ -1,4 +1,4 @@
-window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail) {
+window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail, setCommunityLoading) {
     'use strict';
 
     main.innerHTML = '<div class="community-feed-controls">' +
@@ -65,11 +65,6 @@ window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail) {
     '<div class="timeline-status" role="status"></div>' +
     '<button type="button" class="ai-usage community-ai-action"></button>' +
     '<div class="usage-detail" style="display:none"></div>' +
-    '<article class="fan-post timeline-loading" hidden aria-busy="true">' +
-        '<span class="timeline-spinner" aria-hidden="true"></span>' +
-        '<span class="timeline-progress" role="status"></span>' +
-        '<button type="button" class="timeline-cancel community-ai-action">' + ZoiPopText('생성 취소') + '</button>' +
-    '</article>' +
     '</div>' +
     '<section class="fan-detail" style="display:none">' +
         '<h2 class="community-title fan-detail-title">' + ZoiPopText('특정 팬 게시물 조회') + '</h2>' +
@@ -121,8 +116,30 @@ window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail) {
     var settingsButton = main.querySelector('.timeline-settings');
     var storageButton = main.querySelector('.community-storage-toggle');
     var storageSelection = 0;
+    var generationLoading = null;
+    var pendingOperations = new Set();
+
+    function updateLoading() {
+        setCommunityLoading(generationLoading || pendingOperations.values().next().value || null);
+    }
+
+    function setGenerationLoading(details) {
+        generationLoading = details;
+        updateLoading();
+    }
+
+    function beginOperationLoading(message) {
+        var details = { message: ZoiPopText(message) };
+        pendingOperations.add(details);
+        updateLoading();
+        return function () {
+            if (pendingOperations.delete(details)) updateLoading();
+        };
+    }
+
     var storage = storageTools.mount(main, api, {
         showPanel: function (show) { showControls(show ? 'storage' : 'queue'); },
+        beginOperationLoading: beginOperationLoading,
         clock: clock,
         context: function () {
             var team = api.activeTeam;
@@ -979,6 +996,10 @@ window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail) {
         clearTimeout(timer);
         timer = null;
         loading = false;
+        if (pendingOperations.size) {
+            pendingOperations.clear();
+            updateLoading();
+        }
     }
 
     async function refresh(entityId) {
@@ -1073,7 +1094,7 @@ window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail) {
                 }
             }, storageTools.fits, function () { return now; }, function (show) {
                 showControls(show ? 'settings' : 'queue');
-            }, baselineEvents);
+            }, baselineEvents, setGenerationLoading, beginOperationLoading);
         } catch (error) { console.warn('[ZoiPop] AI timeline unavailable'); }
     }
     return { onAppOpen: onAppOpen, refresh: refresh, resume: resume, stop: stop, back: back,
