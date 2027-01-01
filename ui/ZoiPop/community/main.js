@@ -1,7 +1,7 @@
 window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail, setCommunityLoading) {
     'use strict';
 
-    main.innerHTML = '<div class="community-feed-controls">' +
+    main.innerHTML = '<div class="community-feed-controls" style="display:none">' +
     '<div class="community-heading">' +
         '<h2 class="community-title">' + ZoiPopText('팬 커뮤') + '</h2>' +
         '<div class="timeline-buttons">' +
@@ -84,9 +84,10 @@ window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail, setCom
         ZoiPopText('게시글 더 보기') + '</button>';
     var timeline, nextScan = 0;
     var status = main.querySelector('.community-status');
+    var teamNotice = ZoiPopText('아이돌 팀에 소속되어 있어야 볼 수 있습니다.');
     var list = main.querySelector('.community-list');
     var version = 0;
-    var timer, polling, current, loading, notice;
+    var timer, polling, selectedId, current, loading, notice;
     var rows = [];
     var renderedPosts = new WeakMap();
     var recoveredStandards = new WeakMap();
@@ -502,7 +503,8 @@ window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail, setCom
     }
 
     function showFanDetail(open) {
-        feedControls.style.display = open ? 'none' : '';
+        open = !!current && open;
+        feedControls.style.display = current && !open ? '' : 'none';
         detail.style.display = open ? '' : 'none';
         setCommunityFanDetail(open);
     }
@@ -615,7 +617,7 @@ window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail, setCom
     }
 
     function back() {
-        if (!profile) return false;
+        if (!current || !profile) return false;
         var previous = profile.opener;
         var top = profile.top;
         profile = null;
@@ -929,11 +931,12 @@ window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail, setCom
 
     async function onAppOpen() {
         var id = api.currentId;
-        storageTools.markActive(api.activeTeam);
-        if (!id) return;
+        var team = api.activeTeam;
+        if (!id || !team) return;
+        storageTools.markActive(team);
         if (timeline) timeline.bind(id);
         var request = ++version;
-        var isCurrent = scopeGuard(request, id, api.activeTeam);
+        var isCurrent = scopeGuard(request, id, team);
         try {
             var minute = await clock();
             if (!isCurrent()) return;
@@ -945,6 +948,10 @@ window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail, setCom
 
     function resume() {
         if (timer || polling === version || loading || document.hidden || main.style.display === 'none') return;
+        if (!api.activeTeam) {
+            setStatus(teamNotice);
+            return;
+        }
         if (!current) {
             if (api.currentId) refresh();
             return;
@@ -1008,33 +1015,37 @@ window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail, setCom
         if (timeline) timeline.loading();
         var request = version;
         loading = true;
-        setCommunityFanDetail(!!profile);
+        selectedId = entityId || selectedId;
+        current = null;
+        showFanDetail(false);
         filters.style.display = 'none';
-        detail.style.display = list.style.display = morePosts.style.display = 'none';
+        list.style.display = morePosts.style.display = 'none';
         now = null;
         setStatus(ZoiPopText('팬들의 글을 불러오는 중…'));
         await api.refresh(entityId);
         if (request !== version) return;
+        selectedId = api.displayedId;
         var id = api.currentId;
-        var newScope = scope(id, api.activeTeam);
-        if (viewScope !== newScope) {
+        var team = api.activeTeam;
+        var newScope = scope(id, team);
+        if (viewScope !== newScope || !team) {
             viewScope = newScope;
             resetView();
-            list.innerHTML = '';
+            list.textContent = '';
             main.scrollTop = 0;
         }
-        current = id;
-        updateFilters();
-        storageTools.markActive(api.activeTeam);
-        if (timeline) timeline.bind(id);
         rows = [];
-        if (!id) {
-            list.innerHTML = '';
+        if (!team) {
+            if (timeline) timeline.bind(null);
             loading = false;
-            setStatus(ZoiPopText('직업이 아이돌 연습생 이상이어야 볼 수 있습니다.'));
-            if (timeline) timeline.ready();
+            setStatus(teamNotice);
             return;
         }
+        current = id;
+        showFanDetail(!!profile);
+        updateFilters();
+        storageTools.markActive(team);
+        if (timeline) timeline.bind(id);
         list.style.display = '';
         rows = viewRows(id);
         var step = ZoiPopText('게임 시간 확인');
@@ -1073,7 +1084,7 @@ window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail, setCom
         if (timeline) timeline.reset();
         storage.close();
 
-        current = now = null;
+        selectedId = current = now = null;
         viewScope = null;
         resetView();
         rows = [];
@@ -1099,7 +1110,8 @@ window.mountZoiPopCommunity = function (main, api, setCommunityFanDetail, setCom
     }
     return { onAppOpen: onAppOpen, refresh: refresh, resume: resume, stop: stop, back: back,
         selectionChanged: function (id) {
-            if (id && id !== current) {
+            if (id && id !== (selectedId || api.displayedId)) {
+                selectedId = id;
                 storageSelection++;
                 stop();
                 current = now = null;

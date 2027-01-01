@@ -46,7 +46,7 @@ window.ZoiPopAI = (function () {
             'goods-purchase': 'goods', debut: 'debut', 'fan-meeting': 'meet', 'awards-ceremony': 'ceremony', award: 'award' };
         var eventRanges = { 'stage-booked': [3, 5], performance: [5, 8],
             'goods-release': [3, 5], 'goods-purchase': [1, 3] };
-        var positions = ['lead-vocal', 'sub-vocal', 'lead-dancer', 'sub-dancer', 'all-rounder', 'producer'];
+        var positions = ['lead-vocal', 'sub-vocal', 'lead-dancer', 'sub-dancer', 'rapper', 'all-rounder', 'producer'];
         var indicator = main.querySelector('.timeline-indicator');
         var settingsButton = main.querySelector('.timeline-settings');
         var options = main.querySelector('.timeline-options');

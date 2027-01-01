@@ -43,6 +43,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
 
     var api = {
         get currentId() { return currentId; },
+        get displayedId() { return displayedId; },
         get activeTeam() { return activeTeam; },
         teamNotice: teamNotice,
         cli: cli,
