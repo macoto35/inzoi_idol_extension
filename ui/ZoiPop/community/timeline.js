@@ -36,10 +36,15 @@ window.ZoiPopAI = (function () {
         return feed ? { ticks: feed.ticks, id: feed.id } : { ticks: 0, id: '0' };
     }
 
-    function mount(main, api, readFeeds, redraw, fits, currentMinute, showOptions) {
+    function mount(main, api, readFeeds, redraw, fits, currentMinute, showOptions, baselineEvents) {
+        var storage = window.ZoiPopCommunityStorage;
         var BATCH_LIMIT = 60;
         var QUEUE_LIMIT = 100;
         var DEFAULT_LIMIT = 10;
+        var eventTopics = { 'stage-booked': 'show', performance: 'show', 'goods-release': 'goods',
+            'goods-purchase': 'goods', debut: 'debut', 'fan-meeting': 'meet', 'awards-ceremony': 'ceremony', award: 'award' };
+        var eventRanges = { 'stage-booked': [3, 5], performance: [5, 8],
+            'goods-release': [3, 5], 'goods-purchase': [1, 3] };
         var positions = ['lead-vocal', 'sub-vocal', 'lead-dancer', 'sub-dancer', 'all-rounder', 'producer'];
         var indicator = main.querySelector('.timeline-indicator');
         var settingsButton = main.querySelector('.timeline-settings');
@@ -130,6 +135,24 @@ window.ZoiPopAI = (function () {
             return pref && Array.isArray(pref.queue) ? pref.queue : [];
         }
 
+        function eventSource(item) {
+            var groups = storage.eventsFor(api.activeTeam).groups || [];
+            return groups.find(function (group) { return group.id === item.id && group.pendingAI; });
+        }
+
+        function eventPosts(source) {
+            var range = eventRanges[source.subtype] || [2, 4];
+            var seed = 0;
+            for (var i = 0; i < source.id.length; i++) seed = (Math.imul(seed, 31) + source.id.charCodeAt(i)) >>> 0;
+            var count = range[0] + seed % (range[1] - range[0] + 1);
+            var posts = [source.posts[0]];
+            for (var slot = 1; slot < count; slot++) {
+                posts.push({ minute: posts[0].minute, likes: (seed + slot) % 18,
+                    replies: (seed + slot) % 3, shares: (seed + slot) % 5 });
+            }
+            return posts;
+        }
+
         function allowedFallback(item) {
             return item.fallback === true || failedRecords.has(item);
         }
@@ -208,8 +231,10 @@ window.ZoiPopAI = (function () {
             if (active) return 'AI 반응 생성 중…';
             if (cancellation) return 'AI 생성을 취소하고 있어요.';
             var authors = roster(actor);
-            if (!queued.some(function (item) { return authors.indexOf(item.author) >= 0; })) {
-                return '생성 대기 중인 버블리 글이 없어요.';
+            if (!queued.some(function (item) {
+                return item.event ? !!eventSource(item) : authors.indexOf(item.author) >= 0;
+            })) {
+                return '생성 대기 중인 소식이 없어요.';
             }
             return '';
         }
@@ -217,8 +242,10 @@ window.ZoiPopAI = (function () {
         function updateQueue(queued) {
             var items = queued.map(function (item) {
                 var generating = active && active.records.indexOf(item) >= 0;
-                return [item.author, item.id, item.text, item.photo,
-                    generating ? 'AI 반응 생성 중…' : allowedFallback(item) ? 'AI 재시도 대기' : 'AI 생성 대기'];
+                var source = item.event && eventSource(item);
+                return [item.author, item.id, source ? source.quote : item.text, item.photo,
+                    generating ? 'AI 반응 생성 중…' : allowedFallback(item) ? 'AI 재시도 대기' : 'AI 생성 대기',
+                    item.event ? storage.eventTypes[item.event] : '버블리'];
             });
             var signature = JSON.stringify(items);
             if (signature === queueSignature) return;
@@ -230,7 +257,7 @@ window.ZoiPopAI = (function () {
             items.forEach(function (item) {
                 var row = document.createElement('li');
                 var state = document.createElement('span');
-                state.textContent = ZoiPopText(item[4]);
+                state.textContent = ZoiPopText(item[5]) + ' · ' + ZoiPopText(item[4]);
                 var quote = document.createElement('blockquote');
                 quote.textContent = item[2] || ZoiPopText(item[3] ? '[사진]' : '버블리');
                 row.appendChild(state);
@@ -243,6 +270,7 @@ window.ZoiPopAI = (function () {
 
         function update(message) {
             var pref = setting();
+            if (pref && sameScope()) storage.fillEventQueue(key);
             var queued = queue(pref);
             if (message !== undefined) lastMessage = message;
             status.textContent = lastMessage;
@@ -261,7 +289,17 @@ window.ZoiPopAI = (function () {
             connect.disabled = checking;
             connectionStatus.textContent = checking ? ZoiPopText('로컬 연결 확인 중…') : connectionMessage ||
                 (connected ? ZoiPopText('로컬 서버 연결됨') : ZoiPopText('로컬 서버 연결 필요'));
-            countLabel.textContent = ZoiPopText('대기 중인 버블리 글 ') + queued.length;
+            var types = ['버블리', '콘서트', '굿즈', '데뷔', '팬 미팅', '시상식', '수상'];
+            var counts = {};
+            queued.forEach(function (item) {
+                var type = item.event ? storage.eventTypes[item.event] : '버블리';
+                counts[type] = (counts[type] || 0) + 1;
+            });
+            var breakdown = types.filter(function (type) { return counts[type]; }).map(function (type) {
+                return ZoiPopText(type) + ' ' + counts[type];
+            });
+            countLabel.textContent = ZoiPopText('대기 중인 소식 {count}건').replace('{count}', String(queued.length)) +
+                (breakdown.length ? ' (' + breakdown.join(' · ') + ')' : '');
             updateQueue(queued);
             var reason = retryDisabledReason(pref, queued);
             retry.disabled = !!reason;
@@ -270,7 +308,7 @@ window.ZoiPopAI = (function () {
             retryReason.style.display = reasonText ? 'block' : 'none';
             loadingCard.hidden = !active;
             progress.textContent = active ? ZoiPopText('AI 반응 생성 중…') + ' (' +
-                ZoiPopText('글 수: ') + active.items.length + ', ' +
+                ZoiPopText('소식 수: ') + active.items.length + ', ' +
                 ZoiPopText('리액션 요청 수: ') + active.posts.length + ')' : '';
         }
 
@@ -395,6 +433,8 @@ window.ZoiPopAI = (function () {
             pref.enabled = false;
             pref.cursors = {};
             pref.queue = [];
+            delete pref.eventSince;
+            storage.clearEventQueue(api.activeTeam);
             cancelActive('');
         });
 
@@ -406,26 +446,31 @@ window.ZoiPopAI = (function () {
             update();
             try {
                 // Capture the latest source for each member at consent time.
-                var ids = roster(id), cursors = {};
+                var ids = roster(id), cursors = {}, feeds = [];
                 for (var i = 0; i < ids.length; i++) {
                     var data = await readFeeds(ids[i]);
                     if (revision !== token || !sameScope()) return;
                     cursors[ids[i]] = cursor(data.feeds[0]);
+                    feeds.push({ author: ids[i], feeds: data.feeds });
                 }
+                var minute = await baselineEvents(id, feeds, function () { return revision === token && sameScope(); });
+                if (revision !== token || !sameScope()) return;
                 var pref = createPreferences();
                 pref.enabled = true;
                 pref.cursors = cursors;
                 pref.queue = [];
+                if (Number.isSafeInteger(minute)) pref.eventSince = minute;
                 if (!fits()) {
                     pref.enabled = false;
                     pref.cursors = {};
+                    delete pref.eventSince;
                     update(errorText({ code: 'storage' }));
                     return;
                 }
                 redraw();
-                update(ZoiPopText('다음 버블리 글부터 생성 대기열에 추가합니다.'));
+                update(ZoiPopText('새 버블리 글과 활동·굿즈 소식을 생성 대기열에 추가합니다.'));
             } catch (error) {
-                if (revision === token) update(ZoiPopText('버블리 목록 확인 실패'));
+                if (revision === token) update(error.code ? errorText(error) : ZoiPopText('버블리 목록 확인 실패'));
             } finally {
                 if (revision === token) {
                     optingIn = false;
@@ -569,14 +614,18 @@ window.ZoiPopAI = (function () {
 
         function commit(job, lines, slots) {
             var pref = job.approval.pref;
+            if (job.records.some(function (item, i) {
+                return item.event && eventSource(item) !== job.sources[i];
+            })) return false;
             var previousTable = wf.state.fandom;
             var table = previousTable || (wf.state.fandom = {});
             var old = table[key];
             var backlog = pref.queue;
             var index = 0;
             var previous = job.sources.map(function (source, i) {
-                var old = { posts: source.posts, standardPosts: source.standardPosts };
+                var old = { posts: source.posts, standardPosts: source.standardPosts, pendingAI: source.pendingAI };
                 if (!source.standardPosts) source.standardPosts = source.posts;
+                if (job.records[i].event) delete source.pendingAI;
                 source.posts = job.items[i].posts.map(function (post) {
                     var reaction = Object.assign({}, post, slots[index], { text: lines[index], ai: true });
                     index++;
@@ -599,6 +648,7 @@ window.ZoiPopAI = (function () {
                 source.posts = previous[i].posts;
                 if (previous[i].standardPosts) source.standardPosts = previous[i].standardPosts;
                 else delete source.standardPosts;
+                if (previous[i].pendingAI) source.pendingAI = true;
             });
             return false;
         }
@@ -711,13 +761,22 @@ window.ZoiPopAI = (function () {
                 gameMinute: currentMinute()
             };
             var records = queue(approval.pref).filter(function (item) { return approval.records.has(item); })
-                .sort(function (a, b) { return a.ticks - b.ticks || Number(a.id) - Number(b.id); });
+                .map(function (item) {
+                    var source = item.event ? eventSource(item) : (store[item.author] || []).find(function (group) {
+                        return group.id === item.id;
+                    });
+                    return { item: item, source: source };
+                }).filter(function (entry) { return entry.source && entry.source.posts.length; })
+                .sort(function (a, b) {
+                    return a.source.posts[0].minute - b.source.posts[0].minute ||
+                        (a.item.ticks || 0) - (b.item.ticks || 0);
+                });
             if (!job.clockAnchor) {
                 // Older queues lack a clock anchor. Their first standard reaction carries the source minute.
                 for (var n = records.length - 1; n >= 0; n--) {
-                    var record = records[n];
-                    var group = (store[record.author] || []).find(function (entry) { return entry.id === record.id; });
-                    if (!group || !group.posts.length || !(record.ticks > 0)) continue;
+                    var record = records[n].item;
+                    var group = records[n].source;
+                    if (record.event || !(record.ticks > 0)) continue;
                     var minute = Math.min.apply(null, group.posts.map(function (post) { return post.minute; }));
                     if (!Number.isSafeInteger(minute)) continue;
                     job.clockAnchor = { ticks: record.ticks, gameMinute: minute };
@@ -725,13 +784,17 @@ window.ZoiPopAI = (function () {
                 }
             }
             for (var i = 0; i < records.length; i++) {
-                var item = records[i];
-                if (ids.indexOf(item.author) < 0) continue;
-                var source = (store[item.author] || []).find(function (group) { return group.id === item.id; });
-                if (!source || !source.posts.length) continue;
-                var posts = source.posts.slice().sort(function (a, b) { return a.minute - b.minute; });
+                var item = records[i].item;
+                var source = records[i].source;
+                if (!item.event && ids.indexOf(item.author) < 0) continue;
+                var posts = item.event ? eventPosts(source) :
+                    source.posts.slice().sort(function (a, b) { return a.minute - b.minute; });
                 if (job.posts.length + posts.length > BATCH_LIMIT) break;
-                job.items.push(Object.assign({}, item, { posts: posts, gameMinute: posts[0].minute }));
+                var context = item.event ? {
+                    author: source.memberIds.length === 1 && ids.indexOf(source.memberIds[0]) >= 0 ? source.memberIds[0] : null,
+                    text: clip(source.quote, 600), ticks: source.ticks || 0, tags: '', photo: false, topic: eventTopics[item.event]
+                } : {};
+                job.items.push(Object.assign({}, item, context, { posts: posts, gameMinute: posts[0].minute }));
                 job.posts = job.posts.concat(posts);
                 job.records.push(item);
                 job.sources.push(source);
@@ -772,6 +835,7 @@ window.ZoiPopAI = (function () {
             selectionChanged: selectionChanged,
             observe: observe, members: members, setting: setting, keeps: keeps, needsScan: needsScan,
             scanCandidates: scanCandidates,
+            updateQueue: function () { update(); },
             loading: function () {
                 revision++;
                 loading = true;
@@ -797,8 +861,11 @@ window.ZoiPopAI = (function () {
                     });
                     var pref = setting();
                     if (pref) {
-                        if (queue(pref).some(function (item) { return ids.indexOf(item.author) < 0; })) {
-                            pref.queue = queue(pref).filter(function (item) { return ids.indexOf(item.author) >= 0; });
+                        var retained = queue(pref).filter(function (item) {
+                            return item.event ? !!eventSource(item) : ids.indexOf(item.author) >= 0;
+                        });
+                        if (retained.length !== queue(pref).length) {
+                            pref.queue = retained;
                         }
                         Object.keys(pref.cursors || {}).forEach(function (member) {
                             if (ids.indexOf(Number(member)) < 0) delete pref.cursors[member];

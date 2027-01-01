@@ -11,9 +11,15 @@ window.ZoiPopFandom = (function () {
         photo: ['사진 위주', 'Photo fan'],
         stage: ['무대 위주', 'Performance fan'],
         merch: ['굿즈 위주', 'Merch fan'],
-        quiet: ['소극적 팬', 'Quiet fan']
+        shipper: ['아이돌 커플링 과몰입형', 'Idol shipper']
     };
     var TRAIT_IDS = Object.keys(TRAITS);
+    var eventMemoryLabels = {
+        'stage-booked': '콘서트 예약', performance: '콘서트 결과',
+        'goods-release': '굿즈 출시', 'goods-purchase': '굿즈 구매',
+        debut: '데뷔', 'fan-meeting': '팬 미팅', 'awards-ceremony': '시상식 참가', award: '수상'
+    };
+    var PAIRING_TOPIC = /커플링|투\s*샷|둘의\s*조합|듀엣|듀오|케미|둘이\s*(?:함께|같이)|\b(?:duet|duo|sub[ -]?unit|pairing|chemistry)\b/i;
     var IMPORTANT_TOPICS = [
         ['debut', 'debutStage', 'award', 'disband', 'graduation', 'reunion'],
         ['comeback', 'hiatus', 'recovery', 'anniversary', 'prize', 'passed', 'join', 'leader', 'return', 'contract'],
@@ -62,6 +68,7 @@ window.ZoiPopFandom = (function () {
     }
 
     function calendarDay(state, item) {
+        if (item.event && Number.isSafeInteger(item.gameMinute)) return Math.floor(item.gameMinute / MINUTES_PER_DAY);
         var day = rawDay(item.ticks);
         if (day !== null && Number.isSafeInteger(state.dayOffset)) return day + state.dayOffset;
         if (Number.isSafeInteger(item.gameMinute)) return Math.floor(item.gameMinute / MINUTES_PER_DAY);
@@ -97,7 +104,7 @@ window.ZoiPopFandom = (function () {
         fan.participation = fan.participation.filter(function (entry) { return entry[0] > day - 14; });
     }
 
-    function preference(fan, item) {
+    function preference(fan, item, pairingInterest) {
         var bias = fan.bias === item.author;
         var topic = item.topic;
         switch (fan.trait) {
@@ -106,7 +113,8 @@ window.ZoiPopFandom = (function () {
         case 'photo': return item.photo || ['photo', 'selfie', 'shoot', 'fashion'].indexOf(topic) >= 0 ? 25 : 1;
         case 'stage': return ['show', 'debutStage', 'dance', 'vocal', 'practice', 'busking', 'comeback', 'record'].indexOf(topic) >= 0 ? 23 : 2;
         case 'merch': return ['goods', 'fansign', 'teaser', 'record'].indexOf(topic) >= 0 ? 22 : 0;
-        default: return (bias ? 7 : 0) + (importance(topic) ? 12 : -10);
+        case 'shipper': return pairingInterest;
+        default: return 0;
         }
     }
 
@@ -252,12 +260,22 @@ window.ZoiPopFandom = (function () {
             var day = Number.isSafeInteger(state.day) ? Math.max(state.day, authoredDay) : authoredDay;
             state.day = day;
             recruitCredits(day);
-            var author = item.author, topic = item.topic, key = author + '/' + item.id, seed = key + '/' + item.ticks;
+            var author = item.author, topic = item.topic;
+            var key = (item.event ? 'event' : author) + '/' + item.id, seed = key + '/' + item.ticks;
+            var subject = label(author) || job.group || (en ? 'The team' : '팀');
+            var pairingInterest = -6;
+            if (ids.length > 1) {
+                if (topic === 'unit' || PAIRING_TOPIC.test(item.text + ' ' + item.tags)) {
+                    pairingInterest = 28;
+                } else if (topic === 'members') {
+                    pairingInterest = 20;
+                }
+            }
             var ranked = state.fans.map(function (fan, i) {
                 settle(fan, day);
                 var total = fan.participation.reduce(function (count, entry) { return count + entry[1]; }, 0);
                 var today = fan.participation.find(function (entry) { return entry[0] === day; });
-                var score = preference(fan, item) + (fan.bias === author ? 8 : 0) + Math.floor(fan.loyalty / 10) +
+                var score = preference(fan, item, pairingInterest) + (fan.bias === author ? 8 : 0) + Math.floor(fan.loyalty / 10) +
                     stableNumber(seed + '/' + i) % 29 - total * 5 - (today ? today[1] * 13 : 0);
                 if (!fan.joined) score += Number.isSafeInteger(fan.leftDay) && day - fan.leftDay < 3 ? -1000 : -12;
                 return { index: i, score: score };
@@ -269,9 +287,12 @@ window.ZoiPopFandom = (function () {
             state.recruits = Math.max(0, state.recruits - arrivals);
             while (selected.length < needed) selected.push(recruit(item));
             var first = slots.length + 1, writers = [];
-            state.memories[key] = { author: author, source: item.id, ticks: item.ticks, member: label(author),
-                day: authoredDay, summary: clip(item.text || item.tags, 72) || (en ? 'Photo post' : '사진 게시물'),
+            var summary = item.text || item.tags;
+            if (item.event) summary = ZoiPopText(eventMemoryLabels[item.event]) + ' · ' + summary;
+            state.memories[key] = { author: author, source: item.id, ticks: item.ticks, member: subject,
+                day: authoredDay, summary: clip(summary, 72) || (en ? 'Photo post' : '사진 게시물'),
                 topic: topic, importance: importance(topic) };
+            if (item.event) state.memories[key].event = item.event;
             selected.forEach(function (index, n) {
                 var id = fanId(index), fan = state.fans[index];
                 traits[id] = fan.trait;
@@ -292,7 +313,7 @@ window.ZoiPopFandom = (function () {
                     today = [day, 0];
                     fan.participation.push(today);
                 }
-                if (fan.joined && !today[1]) {
+                if (fan.joined && !today[1] && author !== null) {
                     fan.streak = fan.other === author ? fan.streak + 1 : 1;
                     fan.other = author;
                     var biasDelta = biasCount(fan.bias) - biasCount(author);
@@ -307,6 +328,7 @@ window.ZoiPopFandom = (function () {
                     }
                     fan.loyalty = Math.min(100, fan.loyalty + (fan.bias === author ? 4 : 2));
                 }
+                if (fan.joined && !today[1] && author === null) fan.loyalty = Math.min(100, fan.loyalty + 2);
                 today[1]++;
                 if (fan.joined) fan.lastDay = day;
                 fan.decayDay = day;
@@ -320,12 +342,15 @@ window.ZoiPopFandom = (function () {
                 writers.push([slots.length, id, target ? first + target.position : 0, event,
                     memoryRefs(fan, key, authoredDay), tie, ids.indexOf(fan.bias)]);
                 var activity = { day: day, type: event || (target ? 'reply' : 'post'), author: author, source: item.id };
+                if (item.event) activity.event = item.event;
                 if (target) activity.replyTo = fanId(target.index);
                 addActivity(fan, activity);
                 remember(fan, key);
             });
-            posts.push({ member: ids.indexOf(author), text: item.text, tags: item.tags,
-                hasPhoto: item.photo, day: authoredDay, writers: writers });
+            var source = { member: author === null ? null : ids.indexOf(author), text: item.text, tags: item.tags,
+                hasPhoto: item.photo, day: authoredDay, writers: writers };
+            if (item.event) source.kind = item.event;
+            posts.push(source);
         });
         var retained = new Set();
         state.fans.forEach(function (fan) {

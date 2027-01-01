@@ -452,15 +452,19 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
 
     var confirmation = window.mountZoiPopConfirmMessage(content.querySelector('.zoipop-app'));
     var profile = mountProfile();
+    var profileCard = content.querySelector('.zoipop-app > .profile');
+    var communityPage = content.querySelector('#community-page');
     var backButton = document.getElementById('phone-back');
     var manage = window.mountZoiPopManage(content.querySelector('#idol-manage-page'), profile,
         setLoading, onPossessed, resumeSwitch, confirmation, closePhoneApp);
     backButton.addEventListener('click', function () {
-        if (!confirmation.isOpen && !goods.busy && !goods.back()) manage.back();
+        if (confirmation.isOpen || goods.busy) return;
+        if (active === community && community.back()) return;
+        if (!goods.back()) manage.back();
     });
     var fan = window.mountZoiPopFan(content.querySelector('#fan-manage-page'), manage.api);
     var goods = window.mountZoiPopGoods(content.querySelector('#goods-page'), manage.api, resumeSwitch);
-    var community = window.mountZoiPopCommunity(content.querySelector('#community-page'), manage.api);
+    var community = window.mountZoiPopCommunity(communityPage, manage.api, setCommunityFanDetail);
     var restoreAppState = window._onStateLoaded;
     window._onStateLoaded = function (state) {
         profile.restoreSettings();
@@ -468,6 +472,12 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
     };
     var pages = { 'idol-manage-page': manage, 'fan-manage-page': fan, 'goods-page': goods, 'community-page': community };
     mountPageScrollbar();
+
+    function setCommunityFanDetail(open) {
+        if (communityPage.style.display === 'none') return;
+        profileCard.style.display = open ? 'none' : '';
+        backButton.setAttribute('aria-label', ZoiPopText(open ? '게시글 목록으로' : '뒤로 가기'));
+    }
 
     function mountPageScrollbar() {
         var track = content.querySelector('.page-scrollbar');
@@ -587,7 +597,10 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
     tabs.forEach(function (tab) {
         tab.addEventListener('click', function () {
             if (manage.busy || fan.busy || goods.busy || tab.getAttribute('aria-current') === 'page') return;
-            if (active === community) community.stop();
+            if (active === community) {
+                community.stop();
+                setCommunityFanDetail(false);
+            }
             goods.back();
             tabs.forEach(function (item) {
                 var selected = tab === item;
