@@ -22,6 +22,7 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
         'sub-vocal': '서브 보컬',
         'lead-dancer': '리드 댄서',
         'sub-dancer': '서브 댄서',
+        'rapper': '래퍼',
         'all-rounder': '올라운더',
         'producer': '프로듀서'
     };
