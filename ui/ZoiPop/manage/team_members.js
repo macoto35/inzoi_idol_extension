@@ -7,7 +7,7 @@ window.ZoiPopManageSections.teamMembers = {
             </button>
             <div id="members-body">
                 <div id="members"></div>
-                <button class="concert-button" id="member-add" type="button" disabled>${ZoiPopText('멤버 추가')}</button>
+                <button class="concert-button is-disabled" id="member-add" type="button" disabled>${ZoiPopText('멤버 추가')}</button>
                 <div class="schedule-copy" id="member-status" role="status"></div>
                 <div class="notice" id="members-notice" role="status" aria-live="polite"></div>
             </div>
@@ -34,7 +34,13 @@ window.ZoiPopManageSections.teamMembers = {
         });
 
         function lock(busy, activeTeam) {
-            memberAdd.disabled = busy || !activeTeam || activeTeam.hasVacancy !== true;
+            var disabled = busy || !activeTeam || activeTeam.hasVacancy !== true;
+            memberAdd.disabled = disabled;
+            if (disabled) {
+                memberAdd.classList.add('is-disabled');
+            } else {
+                memberAdd.classList.remove('is-disabled');
+            }
             var buttons = membersEl.querySelectorAll('button');
             for (var i = 0; i < buttons.length; i++) buttons[i].disabled = busy || !activeTeam;
         }

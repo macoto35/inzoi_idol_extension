@@ -450,6 +450,13 @@ main::-webkit-scrollbar,
   cursor: default;
 }
 
+#member-add.is-disabled {
+  background: #e7e9ed;
+  color: #777b8a;
+  box-shadow: none;
+  cursor: default;
+}
+
 /* 멤버 목록 */
 .member-row {
   display: flex;
