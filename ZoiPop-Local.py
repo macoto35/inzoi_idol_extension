@@ -23,6 +23,7 @@ BATCH_LIMIT = 60
 DAILY_LIMIT = 100
 MEMORY_LIMIT = FAN_LIMIT * 10 + BATCH_LIMIT
 TRAITS = {"group", "solo", "photo", "stage", "merch", "quiet"}
+POSITIONS = {"lead-vocal", "sub-vocal", "lead-dancer", "sub-dancer", "all-rounder", "producer"}
 ROUTES = {"/connect": 2048, "/usage": 2048, "/cancel": 2048, "/generate": 393216}
 TOKEN = secrets.token_urlsafe(18)
 LOCK = threading.Lock()
@@ -83,7 +84,7 @@ def request_id(value):
 
 def text_field(value, limit, minimum=0):
     if (not isinstance(value, str) or not minimum <= len(value) <= limit
-            or re.search(r"[\x00-\x1f\x7f]", value)):
+            or re.search(r"[\x00-\x1f\x7f\ud800-\udfff]", value)):
         raise ValueError("Invalid text field")
     return value
 
@@ -97,8 +98,9 @@ def parse_batch(data):
     language = {"ko": "Korean", "en": "English"}[data["language"]]
     batch = data["batch"]
     base_fields = {"group", "members", "fans", "newFans", "posts"}
-    extended = set(batch) == base_fields | {"traits", "memories"}
-    if not extended and set(batch) != base_fields:
+    fields = set(batch) - {"fandom", "leader"}
+    extended = fields == base_fields | {"traits", "memories"}
+    if not extended and fields != base_fields:
         raise ValueError("Invalid batch fields")
     posts = batch["posts"]
     members = batch["members"]
@@ -113,10 +115,16 @@ def parse_batch(data):
             and 1 <= len(fans) + len(new_fans) <= FAN_LIMIT):
         raise ValueError("Invalid batch size")
     text_field(batch["group"], 40)
+    if "fandom" in batch:
+        text_field(batch["fandom"], 10, 1)
+    if "leader" in batch and (type(batch["leader"]) is not int or not 0 <= batch["leader"] < len(members)):
+        raise ValueError("Invalid team leader index")
     for member in members:
-        if set(member) != {"name"}:
+        if set(member) - {"position"} != {"name"}:
             raise ValueError("Invalid member fields")
         text_field(member["name"], 40, 1)
+        if "position" in member and member["position"] not in POSITIONS:
+            raise ValueError("Invalid member position")
     for fan in fans:
         profile_fields = {"id", "voice", "bias", "loyalty"}
         if set(fan) != (profile_fields if extended else profile_fields | {"memories"}):
@@ -354,6 +362,11 @@ def generate(identifier, language, batch, counts, daily_limit):
     prompt = (
         f"Write {count} distinct casual fan reactions in {language}. "
         "Posts are in source order. Member indexes are zero-based. " + writer_context +
+        "Use the current team name, fandom name, members' display names and set positions, and the leader "
+        "identified by the zero-based leader index when they fit the public post. Whole-team fans may address "
+        "the fandom by its supplied name. Let one-pick fans notice their favorite's position when relevant. "
+        "Do not repeat profile details mechanically or invent missing names, positions, or leadership. "
+        "A generic numbered member name is a placeholder. Do not quote it in a reaction. "
         "Use existing fan voices from fans. For every ID in newFans invent one distinct fictional fan "
         f"with a nickname in {language} (max 20 characters) and a reusable voice in {language} (max 100 characters). "
         "Keep that voice consistent in all assigned reactions. "

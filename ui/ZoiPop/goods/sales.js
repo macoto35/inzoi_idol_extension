@@ -19,9 +19,11 @@ window.createZoiPopSales = function (api, onChange) {
     var running = false;
     var settling = null;
     var lastStamp = 0;
+    var lastEventStamp = 0;
     var previousError = '';
     // Do not persist transient membership data alongside the registration snapshot.
     var latestRosters = {};
+    var latestFandom = {};
 
     function state() {
         if (!wf.state.goods) wf.state.goods = { items: [], emotions: {} };
@@ -63,6 +65,61 @@ window.createZoiPopSales = function (api, onChange) {
         return day * hours.length + index - 1;
     }
 
+    function slotMinute(slot) {
+        var day = Math.floor(slot / hours.length);
+        return day * 1440 + hours[slot - day * hours.length] * 60;
+    }
+
+    function fandomMetrics(ids, members) {
+        var followers = 0;
+        var posts = [];
+        members.forEach(function (member, index) {
+            if (!member) return;
+            var count = member.SNSFollowerCount;
+            if (count == null) count = member.sNSFollowerCount;
+            if (count == null) count = member.snsFollowerCount;
+            if (count == null) count = member.FameFollower;
+            if (count == null) count = member.fameFollower;
+            count = Number(count);
+            if (Number.isFinite(count) && count > 0) followers += count;
+            var feeds = member.MyFeeds || member.myFeeds;
+            if (!Array.isArray(feeds)) return;
+            feeds.forEach(function (feed) {
+                if (!feed || !(Number(feed.Id || feed.iD || feed.id) > 0)) return;
+                var author = api.idValue(feed.EntityId || feed.entityId);
+                if (author > 0 && author !== ids[index]) return;
+                var minute = Number(feed.CreatedTicks || feed.createdTicks) / 600000000;
+                if (Number.isFinite(minute) && minute > 0) posts.push(minute);
+            });
+        });
+        var average = followers / members.length;
+        return { ids: ids.slice(), followers: average >= 5000 ? 3 : average >= 1000 ? 2 : average >= 100 ? 1 : 0,
+            posts: posts };
+    }
+
+    function currentFandom(team) {
+        var metrics = latestFandom[team.careerId + '_' + team.teamId];
+        return metrics && metrics.ids.length === team.ids.length && metrics.ids.every(function (id) {
+            return team.ids.indexOf(id) >= 0;
+        }) ? metrics : null;
+    }
+
+    function bonusAt(metrics, minute) {
+        // Unknown timestamp epochs and future posts cannot boost a historical sale slot.
+        var activity = metrics.posts.some(function (post) { return post <= minute && minute - post <= 3 * 1440; }) ? 2 : 0;
+        return { followers: metrics.followers, activity: activity, total: metrics.followers + activity };
+    }
+
+    function notifyEvent(type, ...args) {
+        var events = window.ZoiPopCommunityEvents;
+        if (!events || !events[type]) return;
+        try {
+            events[type](...args);
+        } catch (error) {
+            console.warn('[ZoiPop] 굿즈 팬 커뮤 기록 실패', error);
+        }
+    }
+
     async function register(team, draft) {
         var store = state();
         var actor = await api.getPossessedEntityId();
@@ -85,17 +142,21 @@ window.createZoiPopSales = function (api, onChange) {
             throw new Error(ZoiPopText('굿즈는 최대 ') + maxItems + ZoiPopText('개까지 등록할 수 있습니다. 기존 굿즈를 삭제해 주세요.'));
         }
         now = registered;
-        store.items.unshift({
+        lastEventStamp = Math.max(Date.now(), lastEventStamp + 1);
+        var item = {
+            eventId: 'goods_' + lastEventStamp,
             title: draft.title, category: draft.category, imageFile: draft.imageFile,
             careerId: team.careerId, teamId: team.teamId, memberIds: selected, price: amount,
             registered: registered, expires: rule.permanent ? null : registered + duration,
             lastSlot: lastSlot(registered - 1), sold: 0
-        });
+        };
+        store.items.unshift(item);
         // Leave space for emotion timers under the SDK's 1 MiB save limit.
         if (encodeURIComponent(JSON.stringify(wf.state)).replace(/%../g, '.').length > 990000) {
             store.items.shift();
             throw new Error(ZoiPopText('저장 공간이 부족합니다. 종료된 상품을 삭제해 주세요.'));
         }
+        notifyEvent('release', item, live);
     }
 
     async function roster(item, cache) {
@@ -364,6 +425,7 @@ window.createZoiPopSales = function (api, onChange) {
             item.sold++;
             delete item.warning;
             recordSale(store, sale.slot, item.price);
+            notifyEvent('purchase', item, sale.slot, slotMinute(sale.slot), ids);
             await applySaleBuff(store, item, ids);
             return true;
         } catch (error) {
@@ -399,7 +461,19 @@ window.createZoiPopSales = function (api, onChange) {
             var clock = await api.cli('environment.get_time');
             if (store !== state()) return;
             now = minutes(clock);
-            if (clock.paused) return;
+            if (clock.paused) {
+                var previewTeam = api.activeTeam;
+                if (!previewTeam) return;
+                var previewKey = previewTeam.careerId + '_' + previewTeam.teamId;
+                if (currentFandom(previewTeam) || !store.items.some(function (item) {
+                    return !item.ended && (item.expires === null || now < item.expires) && sameTeam(item, previewTeam);
+                })) return;
+                var previewStats = await api.teamStats(previewTeam.ids, previewTeam.performanceRecords, api);
+                if (store === wf.state.goods && previewTeam === api.activeTeam) {
+                    latestFandom[previewKey] = fandomMetrics(previewTeam.ids, previewStats.members);
+                }
+                return;
+            }
             await expireEmotions(store);
             var cache = {};
             var teams = {};
@@ -413,8 +487,10 @@ window.createZoiPopSales = function (api, onChange) {
                     if (pending.slot > end || !await settle(store, item)) continue;
                     if (store !== wf.state.goods) break;
                 }
-                if (item.ended || item.lastSlot >= end) continue;
                 var key = item.careerId + '_' + item.teamId;
+                var needsPreview = sameTeam(item, api.activeTeam) && !currentFandom(api.activeTeam) &&
+                    (item.expires === null || now < item.expires);
+                if (item.ended || (item.lastSlot >= end && !needsPreview)) continue;
                 var team;
                 try {
                     team = await roster(item, cache);
@@ -431,13 +507,19 @@ window.createZoiPopSales = function (api, onChange) {
                     item.lastSlot = end;
                     continue;
                 }
-                if (!teams[key]) teams[key] = await api.teamStats(team.ids, team.records, api);
+                if (!teams[key]) {
+                    var calculated = await api.teamStats(team.ids, team.records, api);
+                    if (store !== wf.state.goods) break;
+                    teams[key] = calculated;
+                    latestFandom[key] = fandomMetrics(team.ids, calculated.members);
+                }
                 var stats = teams[key];
                 if (!stats.tier) continue;
                 var base = firstChance[stats.tier] + (rankBonus[stats.rank] || 0);
                 while (!item.ended && item.lastSlot < end && store === state() && store.items.indexOf(item) >= 0) {
                     var slot = item.lastSlot + 1;
-                    var chance = Math.max(5, Math.min(95, base + (slot % hours.length) * increase));
+                    var bonus = bonusAt(latestFandom[key], slotMinute(slot));
+                    var chance = Math.max(5, Math.min(95, base + (slot % hours.length) * increase + bonus.total));
                     if (Math.random() * 100 >= chance) item.lastSlot = slot;
                     else {
                         item.pendingSale = { slot: slot, ids: ids };
@@ -477,9 +559,14 @@ window.createZoiPopSales = function (api, onChange) {
             now = 0;
             retryReportAt = 0;
             latestRosters = {};
+            latestFandom = {};
             registeredBuffs = {};
         },
         latestReport: latestReport,
+        fandomBonus: function (team) {
+            var metrics = currentFandom(team);
+            return metrics ? bonusAt(metrics, now) : null;
+        },
         maxItems: maxItems, categories: categories, price: price, register: register, status: status, tick: tick,
         disband: function (team) {
             if (!wf.state.goods) return;

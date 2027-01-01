@@ -334,9 +334,11 @@ window.ZoiPopFandom = (function () {
         Object.keys(state.memories).forEach(function (key) {
             if (!retained.has(key)) delete state.memories[key];
         });
-        return { state: state, slots: slots,
-            batch: { group: job.group, members: job.members, fans: fans, newFans: newFans, posts: posts,
-                traits: traits, memories: memories } };
+        var batch = { group: job.group, members: job.members, fans: fans, newFans: newFans, posts: posts,
+            traits: traits, memories: memories };
+        if (job.fandom) batch.fandom = job.fandom;
+        if (job.leader >= 0) batch.leader = job.leader;
+        return { state: state, slots: slots, batch: batch };
     }
 
     function resolve(plan, generated, team) {

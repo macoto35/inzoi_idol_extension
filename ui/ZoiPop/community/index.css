@@ -19,6 +19,49 @@
 }
 .timeline-loading[hidden] { display: none; }
 
+.community-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 4px 9px;
+}
+.community-members, .community-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.community-filters[hidden], .community-members[hidden], .fan-detail[hidden],
+.fan-profile[hidden], .community-list[hidden], .community-more[hidden] { display: none; }
+.community-filter, .fan-detail-back {
+  max-width: 100%;
+  min-height: 26px;
+  padding: 4px 8px;
+  border: 1px solid #d4dff9;
+  border-radius: 8px;
+  background: #f0f4ff;
+  color: #354c81;
+  font-family: var(--inzoi-font-ui);
+  font-size: 11px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.community-filter:hover, .fan-detail-back:hover { background: #dbe5fc; }
+.community-filter[aria-pressed="true"] {
+  border-color: #405eaa;
+  background: #405eaa;
+  color: #fff;
+}
+.fan-detail {
+  margin: 0 4px 6px;
+  color: #29395e;
+  overflow-wrap: anywhere;
+}
+.fan-detail-name { margin: 7px 0 0; font-size: 16px; }
+.fan-detail-handle { color: #546684; font-size: 11px; }
+.fan-history-heading { margin: 9px 0 4px; font-size: 12px; }
+.community-more { display: block; margin: 8px auto; }
+
 .timeline-buttons button, .timeline-options button, .timeline-queue button, .timeline-loading button, .timeline-indicator {
   background: #e5ebfa;
   color: #3c5388;
@@ -243,13 +286,18 @@
 }
 
 .post-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 700;
   color: #202944;
   margin-right: 5px;
 }
 
-.post-time { margin-left: auto; }
+.post-name, button.post-name { text-align: left; }
+button.post-name:hover { text-decoration: underline; cursor: pointer; }
+.post-handle { min-width: 0; overflow-wrap: anywhere; }
+.post-time { flex: 0 0 auto; margin-left: auto; padding-left: 4px; }
 
 .post-body, .quote-text {
   white-space: pre-wrap;

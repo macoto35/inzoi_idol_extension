@@ -4,6 +4,7 @@ window.ZoiPopAI = (function () {
     function clip(value, limit) {
         if (typeof value !== 'string') return '';
         var chars = Array.from(value.replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim());
+        chars = chars.filter(function (char) { return !/^[\ud800-\udfff]$/.test(char); });
         return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : chars.join('');
     }
 
@@ -39,6 +40,7 @@ window.ZoiPopAI = (function () {
         var BATCH_LIMIT = 60;
         var QUEUE_LIMIT = 100;
         var DEFAULT_LIMIT = 10;
+        var positions = ['lead-vocal', 'sub-vocal', 'lead-dancer', 'sub-dancer', 'all-rounder', 'producer'];
         var indicator = main.querySelector('.timeline-indicator');
         var settingsButton = main.querySelector('.timeline-settings');
         var options = main.querySelector('.timeline-options');
@@ -552,8 +554,42 @@ window.ZoiPopAI = (function () {
             return sameScope() && approval.save === wf.state && approval.pref === setting();
         }
 
+        async function readContext(job) {
+            var team = api.activeTeam;
+            var profile = job.approval.save.profile || {};
+            var names = team && team.memberNames || {};
+            var fandomNames = profile.fandomNames || {};
+            var savedPositions = profile.positions || {};
+            var group = team && team.teamName !== ZoiPopText('팀 이름 미설정') ? team.teamName : '';
+            if (team && typeof team.customName === 'string') group = team.customName;
+            job.group = clip(group, 40);
+            job.fandom = team ? clip(fandomNames[team.careerId + ':' + team.teamId], 10) : '';
+            job.leader = team ? job.ids.indexOf(team.leaderId) : -1;
+            job.members = await Promise.all(job.ids.map(async function (id, index) {
+                var name = clip(names[id], 40);
+                var position = savedPositions[id];
+                if (!name) {
+                    var info = await api.cli('entity.get_character_info', { entity_id: id }).catch(function () { return null; });
+                    name = clip(info && info.name, 40);
+                }
+                var member = { name: name || ZoiPopText('멤버') + (index + 1) };
+                if (positions.indexOf(position) >= 0) member.position = position;
+                return member;
+            }));
+        }
+
         async function start(job) {
             try {
+                await readContext(job);
+                if (active !== job) return;
+                if (!approvalIsCurrent(job.approval)) {
+                    cancelActive('');
+                    return;
+                }
+                if (!connected || generationBlocked || checking || connectionKey !== job.approval.connectionKey) {
+                    cancelActive(connectionMessage);
+                    return;
+                }
                 job.plan = ZoiPopFandom.plan(job, (wf.state.fandom || {})[key]);
                 var reply = await localRequest('generate', {
                     requestId: job.id, reactionCount: job.posts.length, dailyLimit: dailyLimit(job.approval.pref),
@@ -591,17 +627,14 @@ window.ZoiPopAI = (function () {
                 update(errorText({ code: 'daily_limit' }));
                 return;
             }
-            var ids = roster(actor), team = api.activeTeam || {}, names = team.memberNames || {};
+            var ids = roster(actor);
             var store = wf.state.community || {};
             var job = {
                 id: 'timeline_' + Date.now() + '_' + Math.floor(Math.random() * 1000000),
                 approval: approval,
-                group: clip(team.teamName, 40), ids: ids, posts: [], items: [], records: [],
+                ids: ids, posts: [], items: [], records: [],
                 clockAnchor: approval.pref.fandomClock,
-                gameMinute: currentMinute(),
-                members: ids.map(function (id, i) {
-                    return { name: clip(names[id], 40) || ZoiPopText('멤버') + (i + 1) };
-                })
+                gameMinute: currentMinute()
             };
             var records = queue(approval.pref).filter(function (item) { return approval.records.has(item); })
                 .sort(function (a, b) { return a.ticks - b.ticks || Number(a.id) - Number(b.id); });
