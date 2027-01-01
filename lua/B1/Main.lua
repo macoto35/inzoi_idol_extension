@@ -5,9 +5,8 @@
 local M = {}
 local lastRequest
 local lastSale
+local lastCommunity
 local requests = {
-    community = 'ZoiPop.Community',
-    communitycache = 'ZoiPop.Community',
     gifts = 'ZoiPop.OpenFanGifts',
     vacancy = 'ZoiPop.CheckVacancy',
     recruit = 'ZoiPop.OpenRecruit',
@@ -18,12 +17,12 @@ local requests = {
     disband = 'ZoiPop.DisbandIdolTeam',
 }
 local elapsed = 0
-local config = ' mod_id=IdolExtension_6F460B94 section=ZoiPop key=request'
+local config = ' mod_id=IdolExtension_6F460B94 section=ZoiPop key='
 
 -- The phone UI and client Lua share the mod's configuration section.
 -- Ignore old requests after loading a save or restarting the preview.
 local function readRequest()
-    local ok, message, data = inzoi.cli.execute('uimod.cfg_load' .. config)
+    local ok, message, data = inzoi.cli.execute('uimod.cfg_load' .. config .. 'request')
     if not ok then return nil end
     local value = data or message or ''
     local token, action = value:match('((%a+)_%d+_%d+)')
@@ -34,6 +33,13 @@ local function readRequest()
         return value:match('(%a+_%d+_%d+_%d+_%d+_%d+)')
     end
     if action == 'practice' or action == 'fanmeeting' or requests[action] then return token end
+end
+
+local function readCommunity()
+    local ok, message, data = inzoi.cli.execute('uimod.cfg_load' .. config .. 'communityRequest')
+    if not ok then return nil end
+    local value = data or message or ''
+    return value:match('(community%a*_%d+_%d+_%d+)')
 end
 
 -- Sales can arrive while a schedule or management request is being processed.
@@ -104,6 +110,7 @@ function M.on_begin()
     print('[ZoiPop] B1 stage bridge loaded')
     lastRequest = readRequest()
     lastSale = readSale()
+    lastCommunity = readCommunity()
     registerScheduleEvent('practice')
     registerScheduleEvent('fanmeeting')
     elapsed = 0
@@ -122,6 +129,15 @@ function M.on_tick(selfOrDelta, dt)
         local age = os.time() - math.floor(tonumber(stamp) / 1000)
         if age >= 0 and age <= 3 then
             inzoi.message.send_to_sim(tonumber(id), 'ZoiPop.GoodsSale', sale)
+        end
+    end
+    local community = readCommunity()
+    if community and community ~= lastCommunity then
+        lastCommunity = community
+        local id, stamp = community:match('^%a+_(%d+)_(%d+)_')
+        local age = os.time() - math.floor(tonumber(stamp) / 1000)
+        if age >= 0 and age <= 3 then
+            inzoi.message.send_to_sim(tonumber(id), 'ZoiPop.Community', community)
         end
     end
     local token = readRequest()

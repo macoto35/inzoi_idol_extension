@@ -12,7 +12,9 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
     var activeTeam = null;
     var pendingReply = null;
     var pendingSale = null;
+    var pendingCommunity = null;
     var replyEvents = false;
+    var communityReplyEvents = false;
 
     var sections = window.ZoiPopManageSections;
     var teamNotice = '<div class="team-required" role="status" style="display:none">' +
@@ -44,6 +46,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         get activeTeam() { return activeTeam; },
         teamNotice: teamNotice,
         cli: cli,
+        windowConfig: windowConfig,
         idValue: idValue,
         teamEntries: teamEntries,
         teamStats: profile.teamStats,
@@ -51,6 +54,7 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         getPossessedEntityId: getPossessedEntityId,
         readTeamInfo: readTeamInfo,
         sendRequest: sendRequest,
+        sendCommunityRequest: sendCommunityRequest,
         delay: delay,
         requestIdolAction: requestIdolAction,
         beginAction: beginAction,
@@ -288,8 +292,6 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
     async function sendRequest(token, timeout) {
         // Background payouts have a separate mailbox from foreground phone actions.
         var sale = token.indexOf('sale_') === 0;
-        var directCommunity = token.indexOf('community_') === 0;
-        if (directCommunity && !replyEvents) return null;
         if (sale ? pendingSale : pendingReply) throw new Error(ZoiPopText('이전 요청이 처리 중입니다.'));
         var timer;
         var pending;
@@ -300,14 +302,6 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         else pendingReply = pending;
         try {
             await windowConfig(sale ? 'sale' : 'request', token);
-            if (token.indexOf('communitycache_') === 0) {
-                for (var waited = 0; waited < timeout; waited += 300) {
-                    await delay(300);
-                    var cached = await savedReply(token);
-                    if (cached) return cached;
-                }
-                return null;
-            }
             timer = setTimeout(pending.resolve, timeout);
             if (!replyEvents) {
                 // Allow the B1 bridge one cycle before checking the saved reply.
@@ -316,7 +310,6 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
                 if (early) return early;
             }
             var value = await result;
-            if (directCommunity) return value;
             return value === undefined ? await savedReply(token) : value;
         } finally {
             clearTimeout(timer);
@@ -325,13 +318,39 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         }
     }
 
-    async function savedReply(token) {
+    async function sendCommunityRequest(token, timeout) {
+        var cached = token.indexOf('communitycache_') === 0;
+        if (!cached && !communityReplyEvents) return null;
+        if (pendingCommunity) throw new Error(ZoiPopText('이전 요청이 처리 중입니다.'));
+        var timer;
+        var result = new Promise(function (resolve) {
+            pendingCommunity = { prefix: token + '_', resolve: resolve };
+        });
         try {
-            var community = token.indexOf('communitycache_') === 0;
-            var key = community ? 'communityReply' : token.indexOf('sale_') === 0 ? 'saleReply' : 'reply';
+            await windowConfig('communityRequest', token);
+            if (!cached) {
+                timer = setTimeout(pendingCommunity.resolve, timeout);
+                return await result;
+            }
+            var deadline = Date.now() + timeout;
+            do {
+                await delay(300);
+                var reply = await savedReply(token, 'communityReply');
+                if (reply) return reply;
+            } while (Date.now() < deadline);
+            return null;
+        } finally {
+            clearTimeout(timer);
+            pendingCommunity = null;
+        }
+    }
+
+    async function savedReply(token, key) {
+        try {
+            key = key || (token.indexOf('sale_') === 0 ? 'saleReply' : 'reply');
             var reply = await windowConfig(key);
             if (reply && typeof reply.value === 'string' && reply.value.indexOf(token + '_') === 0) {
-                if (community) await windowConfig(key, 'consumed').catch(function () {});
+                if (key === 'communityReply') await windowConfig(key, 'consumed').catch(function () {});
                 return reply.value;
             }
         } catch (error) {
@@ -433,6 +452,13 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
     }
 
     replyEvents = subscribe('lua_message.zoipop_reply', receiveReply);
+    communityReplyEvents = subscribe('lua_message.zoipop_community_reply', function (data) {
+        var reply = messageContent(data);
+        var value = reply && reply.value;
+        if (pendingCommunity && typeof value === 'string' && value.indexOf(pendingCommunity.prefix) === 0) {
+            pendingCommunity.resolve(value);
+        }
+    });
     subscribe('lua_message.zoipop_possessed', function (data) {
         var event = messageContent(data);
         var id = idValue(event && event.entity_id);
