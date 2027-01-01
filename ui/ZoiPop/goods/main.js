@@ -8,6 +8,7 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
     var rules = sales.categories;
     var rows = [];
     var report;
+    var fandomReport;
     var draft = null;
 
     main.innerHTML = `
@@ -152,13 +153,25 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
             report.textContent = summary ? ZoiPopText('최근 정산 (전체 팀) · ') + summary : '';
             report.style.display = summary ? '' : 'none';
         }
+        var selling = false;
         rows.forEach(function (row) {
             row.sold.textContent = ZoiPopText('판매 ') + row.item.sold + ZoiPopText('개');
             var state = sales.status(row.item, api.activeTeam);
             var warning = row.item.warning || row.item.effectWarning;
+            var inactive = state === ZoiPopText('판매 종료') || state === ZoiPopText('판매 중단');
+            if (!inactive) selling = true;
             row.status.textContent = state + (warning ? ' · ' + warning : '');
-            row.status.className = 'goods-status' + (warning || state === ZoiPopText('판매 종료') || state === ZoiPopText('판매 중단') ? ' inactive' : '');
+            row.status.className = 'goods-status' + (warning || inactive ? ' inactive' : '');
         });
+        if (fandomReport) {
+            fandomReport.style.display = selling ? '' : 'none';
+            if (selling) {
+                var fandom = sales.fandomBonus(api.activeTeam);
+                fandomReport.textContent = fandom ? ZoiPopText('팬덤 가산 (최근 조회) ') + '+' + fandom.total +
+                    ZoiPopText('%p · 팔로워 ') + '+' + fandom.followers + ZoiPopText('%p · 최근 버블리 활동 ') +
+                    '+' + fandom.activity + ZoiPopText('%p') : ZoiPopText('팬덤 가산 확인 중');
+            }
+        }
     }
 
     function renderList() {
@@ -170,6 +183,8 @@ window.mountZoiPopGoods = function (main, api, onIdle) {
         node(list, 'div', 'goods-heading', ZoiPopText('등록한 굿즈  ') + items.length + ' / ' + sales.maxItems);
         report = node(list, 'div', 'goods-card');
         report.style.display = 'none';
+        fandomReport = node(list, 'div', 'goods-card goods-hint');
+        fandomReport.style.display = 'none';
         if (!items.length) node(list, 'div', 'goods-card goods-empty',
             team ? ZoiPopText('아직 등록한 굿즈가 없습니다.') : ZoiPopText('아이돌 팀에 소속되어야 등록할 수 있습니다.'));
         items.forEach(function (item) {

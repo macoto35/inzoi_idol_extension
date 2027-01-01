@@ -3,7 +3,10 @@ window.ZoiPopCommunityStorage = (function () {
 
     var LIMIT = 990000;
     var HISTORY_DAYS = 14;
-    var COMPONENTS = ['community', 'communityAI', 'fandom', 'communityStorage'];
+    var COMPONENTS = ['community', 'communityAI', 'fandom', 'communityStorage', 'communityEvents'];
+    var EVENTS_PER_TEAM = 32;
+    var EVENT_BUDGET = 65000;
+    var eventRevision = 0;
 
     function bytes(value) {
         return encodeURIComponent(JSON.stringify(value)).replace(/%[0-9a-f]{2}/gi, '.').length;
@@ -29,11 +32,72 @@ window.ZoiPopCommunityStorage = (function () {
         return cutoff && compare(feed, cutoff) <= 0;
     }
 
+    function eventsFor(team) {
+        var key = teamKey(team);
+        var store = wf.state.communityEvents;
+        var entry = key && store && store[key];
+        return entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : {};
+    }
+
+    function saveEvents(team, minute, changes, groups) {
+        var key = teamKey(team);
+        if (!/^team_\d+_\d+$/.test(key)) return false;
+        var state = wf.state;
+        var prior = state.communityEvents;
+        var entry = eventsFor(team);
+        var old = Array.isArray(entry.groups) ? entry.groups.filter(function (group) {
+            return group && Array.isArray(group.posts) && group.posts[0] && Number.isSafeInteger(group.posts[0].minute);
+        }) : [];
+        var ids = new Set(old.map(function (group) { return group.id; }));
+        var incoming = groups.filter(function (group) {
+            if (ids.has(group.id)) return false;
+            ids.add(group.id);
+            return true;
+        });
+        if (!incoming.length && Object.keys(changes).every(function (field) {
+            return JSON.stringify(changes[field]) === JSON.stringify(entry[field]);
+        })) return false;
+        var next = Object.assign({}, prior);
+        next[key] = Object.assign({}, entry, changes, {
+            minute: minute,
+            groups: incoming.concat(old).sort(function (a, b) {
+                return Number(!!b.posts[0].liked) - Number(!!a.posts[0].liked) || b.posts[0].minute - a.posts[0].minute;
+            }).slice(0, EVENTS_PER_TEAM)
+        });
+        var baseSize = bytes(Object.assign({}, state, { communityEvents: {} })) - 2;
+        var available = Math.min(EVENT_BUDGET, LIMIT - baseSize);
+        function exceedsLimit() { return bytes(next) > available; }
+        if (exceedsLimit()) {
+            var removable = [];
+            Object.keys(next).forEach(function (team) {
+                var groups = next[team] && next[team].groups;
+                if (!Array.isArray(groups)) return;
+                groups.forEach(function (group) {
+                    var post = group && group.posts && group.posts[0];
+                    if (post && !post.liked && Number.isSafeInteger(post.minute)) {
+                        removable.push({ team: team, group: group, minute: post.minute });
+                    }
+                });
+            });
+            removable.sort(function (a, b) { return a.minute - b.minute; });
+            for (var i = 0; i < removable.length && exceedsLimit(); i++) {
+                var item = removable[i];
+                var owner = next[item.team];
+                next[item.team] = Object.assign({}, owner, {
+                    groups: owner.groups.filter(function (group) { return group !== item.group; })
+                });
+            }
+            if (exceedsLimit()) return false;
+        }
+        state.communityEvents = next;
+        return incoming.some(function (group) { return next[key].groups.indexOf(group) >= 0; });
+    }
+
     function recordDisband(team) {
         var key = teamKey(team);
         if (!key) return;
         var state = wf.state;
-        var known = (state.communityAI || {})[key] || (state.fandom || {})[key] ||
+        var known = (state.communityAI || {})[key] || (state.fandom || {})[key] || (state.communityEvents || {})[key] ||
             Object.keys(state.community || {}).some(function (author) {
                 var groups = state.community[author];
                 return Array.isArray(groups) && groups.some(function (group) { return group && group.team === key; });
@@ -64,7 +128,8 @@ window.ZoiPopCommunityStorage = (function () {
 
     async function findDisbanded(state, api, isCurrent) {
         var archive = state.communityStorage || {};
-        var keys = new Set(Object.keys(state.communityAI || {}).concat(Object.keys(state.fandom || {})));
+        var keys = new Set(Object.keys(state.communityAI || {}).concat(Object.keys(state.fandom || {}),
+            Object.keys(state.communityEvents || {})));
         Object.keys(state.community || {}).forEach(function (author) {
             var groups = state.community[author];
             if (!Array.isArray(groups)) return;
@@ -110,6 +175,7 @@ window.ZoiPopCommunityStorage = (function () {
         var next = Object.assign({}, state);
         var prefs = Object.assign({}, state.communityAI);
         var fandom = Object.assign({}, state.fandom);
+        var events = Object.assign({}, state.communityEvents);
         var archive = Object.assign({}, state.communityStorage);
         var cutoffs = Object.assign({}, archive.cutoffs);
         var markers = Object.assign({}, archive.disbanded);
@@ -118,6 +184,7 @@ window.ZoiPopCommunityStorage = (function () {
         var removed = 0;
         var settingsRemoved = 0;
         var profilesRemoved = 0;
+        var changedEvents = false;
 
         Object.keys(prefs).forEach(function (key) {
             var pref = prefs[key];
@@ -174,6 +241,26 @@ window.ZoiPopCommunityStorage = (function () {
             profilesRemoved++;
         });
 
+        Object.keys(events).forEach(function (key) {
+            if (disbanded.has(key)) {
+                delete events[key];
+                changedEvents = true;
+                return;
+            }
+            var entry = events[key];
+            if (!entry || !Array.isArray(entry.groups)) return;
+            var retained = reset ? [] : entry.groups.filter(function (group) {
+                return group && Array.isArray(group.posts) && group.posts.some(function (post) {
+                    return post && (minute == null || !Number.isSafeInteger(post.minute) ||
+                        post.minute > minute - HISTORY_DAYS * 1440);
+                });
+            });
+            if (retained.length !== entry.groups.length) {
+                events[key] = Object.assign({}, entry, { groups: retained });
+                changedEvents = true;
+            }
+        });
+
         var staleMarkers = false;
         Object.keys(markers).forEach(function (key) {
             var queue = prefs[key] && prefs[key].queue;
@@ -182,13 +269,14 @@ window.ZoiPopCommunityStorage = (function () {
                 staleMarkers = true;
             }
         });
-        if (!removed && !settingsRemoved && !profilesRemoved && !staleMarkers) return null;
+        if (!removed && !settingsRemoved && !profilesRemoved && !staleMarkers && !changedEvents) return null;
         if (Object.keys(cutoffs).length) archive.cutoffs = cutoffs;
         if (Object.keys(markers).length) archive.disbanded = markers;
         else delete archive.disbanded;
         next.communityAI = prefs;
         next.fandom = fandom;
         next.communityStorage = archive;
+        next.communityEvents = events;
         COMPONENTS.forEach(function (key) {
             if (next[key] && !Object.keys(next[key]).length) delete next[key];
         });
@@ -265,9 +353,11 @@ window.ZoiPopCommunityStorage = (function () {
                         if (next[key] === undefined) delete state[key];
                         else state[key] = next[key];
                     });
+                    eventRevision++;
                     hooks.redraw();
                     status.textContent = format(Math.max(0, before - after)) + ' B ' + ZoiPopText('확보');
                 } else {
+                    if (erase) eventRevision++;
                     status.textContent = ZoiPopText('정리할 팬 커뮤 기록이 없어요.');
                 }
                 if (!erase && (minute == null || teams.incomplete)) {
@@ -294,8 +384,8 @@ window.ZoiPopCommunityStorage = (function () {
             var context = hooks.context();
             function isCurrent() { return context === hooks.context() && main.style.display !== 'none'; }
             var question = erase
-                ? '모든 팬 커뮤 반응과 가상 팬 기록을 지울까요? AI 설정, 생성 대기 기록, 버블리 원본과 다른 기능의 저장은 보관합니다.'
-                : '게임 내 14일이 지난 반응과 해체가 확인된 팀의 반응, 가상 팬 기록, 대기가 없는 AI 설정을 정리할까요? 대기열과 대기 중인 글은 보관합니다.';
+                ? '모든 팀의 팬 반응, 가상 팬 기록, 게임 활동·굿즈 글을 지울까요? AI 설정, 생성 대기 기록, 버블리 원본과 다른 기능의 저장은 보관합니다.'
+                : '게임 내 14일이 지난 버블리 반응과 게임 활동·굿즈 글을 정리할까요? 해체가 확인된 팀은 해당 기록과 가상 팬 기록, 대기가 없는 AI 설정도 정리합니다. 대기열과 대기 중인 글은 보관합니다.';
             api.setConfirmation(ZoiPopText(question), function () {
                 if (!isCurrent()) return;
                 if (hooks.busy()) {
@@ -316,5 +406,6 @@ window.ZoiPopCommunityStorage = (function () {
     }
 
     return { bytes: bytes, fits: fits, teamKey: teamKey, suppresses: suppresses, recordDisband: recordDisband,
-        markActive: markActive, mount: mount };
+        markActive: markActive, eventsFor: eventsFor, saveEvents: saveEvents,
+        eventRevision: function () { return eventRevision; }, mount: mount };
 })();

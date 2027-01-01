@@ -165,7 +165,10 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
         var team = getTeam(career, entityId);
         if (!team) return { supported: false, hasCareer: true, error: ZoiPopText('현재 선택된 조이가 속한 팀을 커리어 데이터에서 찾을 수 없습니다.') };
 
-        var stageId = idValue(team.stageEventId || team.StageEventId);
+        var stageEvent = team.stageEventId === undefined ? team.StageEventId : team.stageEventId;
+        var stageId = idValue(stageEvent);
+        var rabbitHole = team.rabbitHoleStageTimelineId === undefined ? team.RabbitHoleStageTimelineId : team.rabbitHoleStageTimelineId;
+        var name = team.teamName || team.TeamName || {};
         return {
             supported: true,
             careerId: careerEntityId,
@@ -174,6 +177,11 @@ window.mountZoiPopManage = function (main, profile, setLoading, onPossessed, onI
             leaderId: idValue(team.leaderMemberId || team.LeaderMemberId),
             teamName: profile.teamName(team),
             performanceRecords: team.performanceRecords || team.PerformanceRecords,
+            customName: name.customName || name.CustomName || '',
+            stageEvent: stageEvent || null,
+            rabbitHoleStage: rabbitHole || '',
+            debuted: team.bDebuted === undefined ? team.BDebuted : team.bDebuted,
+            performedCount: team.performedCount === undefined ? team.PerformedCount : team.performedCount,
             hasScheduledStage: stageId > 0
         };
     }
