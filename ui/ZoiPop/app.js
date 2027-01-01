@@ -111,6 +111,7 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
         var target = event && event.target;
         var next = target && target.classList && !target.disabled &&
             (target.classList.contains('concert-button') ||
+             target.classList.contains('community-ai-action') ||
              target.id === 'goods-load' ||
              target.classList.contains('confirm-button')) ? target : null;
         if (next === hoveredButton) return;
