@@ -185,6 +185,17 @@ button.post-name {
   overflow-wrap: anywhere;
   color: #354465;
 }
+.fan-profile-current, .fan-memory-heading { display: block; margin-top: 6px; }
+.fan-memory-link {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #405eaa;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+}
 .post-ai {
   color: #405eaa;
   background: #edf2ff;

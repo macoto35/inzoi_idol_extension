@@ -35,7 +35,7 @@ window.ZoiPopAI = (function () {
         return feed ? { ticks: feed.ticks, id: feed.id } : { ticks: 0, id: '0' };
     }
 
-    function mount(main, api, readFeeds, redraw, fits) {
+    function mount(main, api, readFeeds, redraw, fits, currentMinute) {
         var BATCH_LIMIT = 60;
         var QUEUE_LIMIT = 100;
         var DEFAULT_LIMIT = 10;
@@ -79,6 +79,7 @@ window.ZoiPopAI = (function () {
             rate_limit: '로컬 서버 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.',
             timeout: 'AI 생성 시간이 초과됐어요. 다시 시도할 수 있어요.',
             invalid_output: 'AI 응답 형식이 올바르지 않아요. 다시 시도할 수 있어요.',
+            game_clock: '게임 시각을 확인한 뒤 다시 생성해 주세요.',
             cancelled: '생성을 취소했어요. 기본 반응을 보고 나중에 다시 시도할 수 있어요.',
             storage: '저장 공간이 부족해 새 글을 저장하지 못했어요.'
         };
@@ -440,13 +441,14 @@ window.ZoiPopAI = (function () {
             return feeds.filter(function (feed) { return newer(feed, last); }).slice(-QUEUE_LIMIT);
         }
 
-        function observe(entries) {
+        function observe(entries, minute) {
             var pref = setting();
             if (!pref || !sameScope()) return;
             var store = wf.state.community;
             var backlog = pref.queue || (pref.queue = []);
             var cursors = pref.cursors || (pref.cursors = {});
             var overflow = false;
+            var newestQueued = null;
             entries.forEach(function (entry) {
                 var author = entry.id, last = cursors[author], feeds = entry.feeds;
                 if (!last) {
@@ -478,10 +480,15 @@ window.ZoiPopAI = (function () {
                             overflow = true;
                             break;
                         }
+                        if (feed.ticks > 0 && (!newestQueued || feed.ticks > newestQueued.ticks)) newestQueued = feed;
                     }
                     last = cursors[author] = cursor(feed);
                 }
             });
+            if (!pref.fandomClock && newestQueued && Number.isSafeInteger(minute)) {
+                pref.fandomClock = { ticks: newestQueued.ticks, gameMinute: minute };
+                if (!fits()) delete pref.fandomClock;
+            }
             update(overflow ? ZoiPopText('AI 대기열에 공간이 부족해 일부 글은 다음 확인 때 다시 읽습니다.') : undefined);
         }
 
@@ -590,12 +597,26 @@ window.ZoiPopAI = (function () {
                 id: 'timeline_' + Date.now() + '_' + Math.floor(Math.random() * 1000000),
                 approval: approval,
                 group: clip(team.teamName, 40), ids: ids, posts: [], items: [], records: [],
+                clockAnchor: approval.pref.fandomClock,
+                gameMinute: currentMinute(),
                 members: ids.map(function (id, i) {
                     return { name: clip(names[id], 40) || ZoiPopText('멤버') + (i + 1) };
                 })
             };
             var records = queue(approval.pref).filter(function (item) { return approval.records.has(item); })
                 .sort(function (a, b) { return a.ticks - b.ticks || Number(a.id) - Number(b.id); });
+            if (!job.clockAnchor) {
+                // Older queues lack a clock anchor. Their first standard reaction carries the source minute.
+                for (var n = records.length - 1; n >= 0; n--) {
+                    var record = records[n];
+                    var group = (store[record.author] || []).find(function (entry) { return entry.id === record.id; });
+                    if (!group || !group.posts.length || !(record.ticks > 0)) continue;
+                    var minute = Math.min.apply(null, group.posts.map(function (post) { return post.minute; }));
+                    if (!Number.isSafeInteger(minute)) continue;
+                    job.clockAnchor = { ticks: record.ticks, gameMinute: minute };
+                    break;
+                }
+            }
             for (var i = 0; i < records.length; i++) {
                 var item = records[i];
                 if (ids.indexOf(item.author) < 0) continue;
@@ -603,7 +624,7 @@ window.ZoiPopAI = (function () {
                 if (!source || !source.posts.length) continue;
                 var posts = source.posts.slice().sort(function (a, b) { return a.minute - b.minute; });
                 if (job.posts.length + posts.length > BATCH_LIMIT) break;
-                job.items.push(Object.assign({}, item, { posts: posts }));
+                job.items.push(Object.assign({}, item, { posts: posts, gameMinute: posts[0].minute }));
                 job.posts = job.posts.concat(posts);
                 job.records.push(item);
             }
