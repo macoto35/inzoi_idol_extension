@@ -28,6 +28,7 @@ window.mountZoiPopCommunity = function (main, api) {
             '<span class="timeline-count">' + ZoiPopText('대기 중인 버블리 글 ') + '0</span>' +
         '</div>' +
         '<div id="timeline-retry-reason" role="status" style="display:none"></div>' +
+        '<ul class="timeline-queue-items" hidden></ul>' +
     '</div>' +
     '<div class="timeline-options" style="display:none">' +
         '<div class="local-connection">' +
@@ -38,6 +39,7 @@ window.mountZoiPopCommunity = function (main, api) {
             '<label>' + ZoiPopText('일일 생성 요청 한도 (최대 100)') + ' <input class="timeline-limit" type="text" inputmode="numeric" value="10" disabled></label>' +
         '</div>' +
         '<p>' + ZoiPopText('새 글은 대기열에 쌓입니다. 생성 / 재시도를 누르면 그때 대기 중인 글의 AI 반응을 생성합니다.') + '</p>' +
+        '<p>' + ZoiPopText('AI를 켜면 버블리 기본 반응은 생성 실패 또는 취소 시에만 표시됩니다.') + '</p>' +
         '<p>' + ZoiPopText('생성 / 재시도를 누를 때만 대기 중인 버블리 글과 태그, 공개 활동명, 팀 이름, 리더 여부, 설정된 팬덤명과 포지션, 가상 팬 정보, 이전 공개 글의 짧은 요약을 Codex에 보냅니다. 팬덤명과 포지션은 설정된 값만 보냅니다. 구독 사용량이 소모됩니다.') + '</p>' +
         '<div class="timeline-consent">' +
             '<button type="button" class="timeline-enable community-ai-action">' + ZoiPopText('새 글에 AI 켜기') + '</button>' +
@@ -78,6 +80,7 @@ window.mountZoiPopCommunity = function (main, api) {
     var timer, polling, current, loading, notice;
     var rows = [];
     var renderedPosts = new WeakMap();
+    var recoveredStandards = new WeakMap();
     var now;
     var LIMIT = 50;
     var feedLimit = LIMIT;
@@ -619,7 +622,7 @@ window.mountZoiPopCommunity = function (main, api) {
     }
 
     function isPublished(post) {
-        return now != null && post.minute <= now && !(timeline && timeline.isPending(post));
+        return now != null && post.minute <= now;
     }
 
     function render(message) {
@@ -646,7 +649,7 @@ window.mountZoiPopCommunity = function (main, api) {
         selected.slice(0, pageLimit).forEach(function (row) {
             var post = row.post;
             var display = postDisplay(post);
-            var parent = display.replyTo && row.source.posts.find(function (item) {
+            var parent = display.replyTo && (row.sourcePosts || row.source.posts).find(function (item) {
                 if (!isPublished(item)) return false;
                 if (post.fanReplyId) return item.fanTeam === post.fanTeam && item.fanId === post.fanReplyId;
                 return postDisplay(item).handle === display.replyTo;
@@ -678,7 +681,7 @@ window.mountZoiPopCommunity = function (main, api) {
             feedView === 'liked' ? '좋아요한 게시글이 없어요.' :
             memberFilter !== null || feedView === 'popular' ? '표시할 게시글이 없어요.' :
             '버블리에 소식을 올리면 여기에 팬들의 반응이 모여요.';
-        var hasPending = timeline && rows.some(function (row) { return timeline.isPending(row.post); });
+        var hasPending = timeline && timeline.hasQueued();
         setStatus(message || (list.firstChild || hasPending || loading ? '' : ZoiPopText(empty)));
         main.scrollTop = top;
         storage.update();
@@ -691,11 +694,32 @@ window.mountZoiPopCommunity = function (main, api) {
         return value;
     }
 
+    function standardPosts(group, idol, partners) {
+        if (group.standardPosts) return group.standardPosts;
+        var posts = group.posts.filter(function (post) { return !post.ai; });
+        if (posts.length || !group.posts.length) return posts;
+        var recovered = recoveredStandards.get(group.posts);
+        if (!recovered) {
+            // Older saves replaced the original reactions. Recreate them from the saved public quote.
+            var quote = group.quote || '';
+            var source = { id: String(group.id), body: quote, context: quote, description: quote, activity: '', tags: [],
+                photo: group.photo, likes: 0, minute: Math.min.apply(null, group.posts.map(function (post) { return post.minute; })),
+                famous: group.fame >= 300, unpopular: group.reputation <= -36 };
+            source.topic = window.ZoiPopTopics.classify(source);
+            recovered = window.ZoiPopReactions(source, 0, [], idol, partners);
+            recoveredStandards.set(group.posts, recovered);
+        }
+        group.standardPosts = recovered;
+        if (!storageTools.fits()) delete group.standardPosts;
+        return recovered;
+    }
+
     function viewRows(id) {
         var team = api.activeTeam;
         var teamKey = storageTools.teamKey(team);
         var names = team && team.memberNames || {};
         var ids = members(id, team);
+        var ai = timeline && timeline.enabled(id);
         var result = [];
         eventGroups = eventTools && storageTools.eventsFor(team).groups;
         function memberName(author) {
@@ -705,13 +729,20 @@ window.mountZoiPopCommunity = function (main, api) {
             var groups = ((wf.state.community || {})[author] || []).filter(function (group) {
                 return !group.team || group.team === teamKey;
             });
-            var items = flatten(groups);
-            items.forEach(function (row) {
-                if (row.post.fanTeam && row.post.fanTeam !== (teamKey || 'solo_' + author)) return;
-                row.member = author;
-                row.memberIds = [author];
-                if (ids.length > 1) row.author = memberName(author);
-                result.push(row);
+            var partners = ids.filter(function (id) { return id !== author && names[id]; })
+                .map(function (id) { return names[id]; });
+            groups.forEach(function (group) {
+                var posts = ai ? group.posts.filter(function (post) { return post.ai; }) :
+                    standardPosts(group, names[author] || ZoiPopText('최애'), partners);
+                if (ai && !posts.length && timeline.showsFallback(author, group.id)) {
+                    posts = standardPosts(group, names[author] || ZoiPopText('최애'), partners);
+                }
+                posts.forEach(function (post) {
+                    if (post.fanTeam && post.fanTeam !== (teamKey || 'solo_' + author)) return;
+                    var row = { source: group, sourcePosts: posts, post: post, member: author, memberIds: [author] };
+                    if (ids.length > 1) row.author = memberName(author);
+                    result.push(row);
+                });
             });
         });
         if (eventTools) eventTools.rows(team, ids).forEach(function (row) {
