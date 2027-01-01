@@ -22,13 +22,15 @@ button {
 #app-root {
   position: fixed !important;
   /* 입력 영역은 스마트폰 X 버튼까지 확장하고 본문 위치는 유지한다. */
-  --phone-back-size: 2vw;
-  --phone-frame-width: 17.6vw;
-  --phone-app-width: 17.1vw;
+  --phone-back-size: 3.7vh;
+  --phone-frame-width: 33.52vh;
+  --phone-app-width: 33.15vh;
   --phone-app-height: 67.7vh;
-  top: calc(17.5vh - var(--phone-back-size)) !important;
+  --phone-top: 13.8vh;
+  --phone-right: 8.7vh;
+  top: var(--phone-top) !important;
   left: auto !important;
-  right: 4.6vw !important;
+  right: var(--phone-right) !important;
   bottom: auto !important;
   width: var(--phone-frame-width) !important;
   height: calc(var(--phone-app-height) + var(--phone-back-size)) !important;
@@ -143,7 +145,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.4vw;
+  font-size: calc(var(--phone-back-size) * .7);
   line-height: 1;
   box-shadow: none;
 }

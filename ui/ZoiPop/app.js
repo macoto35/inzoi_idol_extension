@@ -212,6 +212,72 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
     var closeTimer;
     var phoneWatch;
 
+    function resetPhoneLayout() {
+        [
+            '--phone-top', '--phone-right', '--phone-back-size',
+            '--phone-frame-width', '--phone-app-width', '--phone-app-height'
+        ].forEach(function (property) {
+            root.style.removeProperty(property);
+        });
+    }
+
+    async function alignPhone(watch, result, phone) {
+        var screen = result.screen;
+        if (!screen || !screen[0] || !screen[1]) return;
+        var key = [screen[0], screen[1], result.dpi_scale, phone.rect].join('/');
+        if (watch.layout === key && Date.now() < watch.nextMeasure) return;
+        watch.layout = key;
+        watch.nextMeasure = Date.now() + 1000;
+
+        var matches = await ZoiPopI18n.cli('ui.find', {
+            window: 'Smartphone', name: 'Close'
+        });
+        if (phoneWatch !== watch || !Array.isArray(matches)) return;
+        var close = matches.find(function (item) {
+            var rect = item.rect;
+            return rect && rect.length === 4 && rect.every(Number.isFinite) &&
+                rect[2] > 0 && rect[3] > 0 && Math.abs(rect[2] - rect[3]) <= rect[3] * .2 &&
+                // Ignore other close buttons outside the phone's top-right area.
+                rect[0] + rect[2] / 2 >= screen[0] * .75 &&
+                rect[1] >= screen[1] * .03 && rect[1] <= screen[1] * .35;
+        });
+        if (!close) {
+            resetPhoneLayout();
+            return;
+        }
+
+        // The phone extends left and down from the native close button.
+        // Reference capture: 40px button, 358px body, 731px content height.
+        var rect = close.rect;
+        var size = rect[3];
+        var right = rect[0] + rect[2] / 2 + size / 2;
+        var top = rect[1] + size;
+        var width = size * 358 / 40;
+        var height = size * 731 / 40;
+        var frame = width + size * .1;
+        if (right < frame || right > screen[0] ||
+            top + height > screen[1] || height < screen[1] * .3) {
+            resetPhoneLayout();
+            return;
+        }
+
+        function horizontal(px) { return (px / screen[0] * 100) + 'vw'; }
+        function vertical(px) { return (px / screen[1] * 100) + 'vh'; }
+        root.style.setProperty('--phone-top', vertical(rect[1]));
+        root.style.setProperty('--phone-right', horizontal(screen[0] - right));
+        root.style.setProperty('--phone-back-size', vertical(size));
+        root.style.setProperty('--phone-frame-width', horizontal(frame));
+        root.style.setProperty('--phone-app-width', horizontal(width));
+        root.style.setProperty('--phone-app-height', vertical(height));
+        // Recheck once after the opening animation settles.
+        if (!watch.measured) watch.nextMeasure = 0;
+        watch.measured = true;
+    }
+
+    window.addEventListener('resize', function () {
+        if (phoneWatch) phoneWatch.layout = null;
+    });
+
     function stopPhoneWatch() {
         if (phoneWatch) clearTimeout(phoneWatch.timer);
         phoneWatch = null;
@@ -226,11 +292,15 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
                 var result = await ZoiPopI18n.cli('ui.list_windows');
                 if (phoneWatch !== watch) return;
                 if (result && Array.isArray(result.windows)) {
-                    var visible = result.windows.some(function (item) {
+                    var phone = result.windows.find(function (item) {
                         return item.ui_type === 'Smartphone' || item.window === 'Smartphone';
                     });
                     // A newly opened UMG window can be missing for its first frame.
-                    watch.misses = visible ? 0 : watch.misses + 1;
+                    watch.misses = phone ? 0 : watch.misses + 1;
+                    if (phone) {
+                        await alignPhone(watch, result, phone);
+                        if (phoneWatch !== watch) return;
+                    }
                     if (watch.misses >= 2) {
                         closePhoneApp();
                         return;
@@ -244,11 +314,12 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
             watch.timer = setTimeout(checkPhone, watch.misses ? 80 : 250);
         }
 
-        watch.timer = setTimeout(checkPhone, 250);
+        checkPhone();
     }
 
     function openPhoneApp() {
         clearTimeout(closeTimer);
+        resetPhoneLayout();
         root.classList.remove('phone-closing');
         root.classList.add('phone-opening');
         watchPhone();
