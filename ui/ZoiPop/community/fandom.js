@@ -3,6 +3,22 @@ window.ZoiPopFandom = (function () {
     'use strict';
     var FAN_LIMIT = 20;
     var RECRUIT_INTERVAL = 3;
+    var TICKS_PER_DAY = 864000000000;
+    var MINUTES_PER_DAY = 1440;
+    var TRAITS = {
+        group: ['올팬', 'Whole-team fan'],
+        solo: ['개인팬', 'One-pick fan'],
+        photo: ['사진 위주', 'Photo fan'],
+        stage: ['무대 위주', 'Performance fan'],
+        merch: ['굿즈 위주', 'Merch fan'],
+        quiet: ['소극적 팬', 'Quiet fan']
+    };
+    var TRAIT_IDS = Object.keys(TRAITS);
+    var IMPORTANT_TOPICS = [
+        ['debut', 'debutStage', 'award', 'disband', 'graduation', 'reunion'],
+        ['comeback', 'hiatus', 'recovery', 'anniversary', 'prize', 'passed', 'join', 'leader', 'return', 'contract'],
+        ['show', 'meet', 'fansign', 'chart', 'ceremony', 'evaluation', 'apology', 'goods']
+    ];
 
     var topics = {
         recovery: '회복', hiatus: '활동 중단', health: '건강', apology: '사과', reunion: '재회',
@@ -23,97 +39,304 @@ window.ZoiPopFandom = (function () {
         return: '복귀', night: '밤', meal: '식사', thanks: '감사', photo: '사진', news: '소식'
     };
 
+    function clip(value, limit) {
+        return Array.from((value || '').replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim()).slice(0, limit).join('');
+    }
+
+    function traitLabel(trait) {
+        return (TRAITS[trait] || TRAITS.group)[ZoiPopI18n.isEnglish ? 1 : 0];
+    }
+
+    function topicLabel(topic) {
+        if (ZoiPopI18n.isEnglish) return (topic || 'update').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+        return topics[topic] || '소식';
+    }
+
+    function importance(topic) {
+        var tier = IMPORTANT_TOPICS.findIndex(function (entries) { return entries.indexOf(topic) >= 0; });
+        return tier < 0 ? 0 : 3 - tier;
+    }
+
+    function rawDay(ticks) {
+        return ticks > 0 ? Math.floor(ticks / TICKS_PER_DAY) : null;
+    }
+
+    function calendarDay(state, item) {
+        var day = rawDay(item.ticks);
+        if (day !== null && Number.isSafeInteger(state.dayOffset)) return day + state.dayOffset;
+        if (Number.isSafeInteger(item.gameMinute)) return Math.floor(item.gameMinute / MINUTES_PER_DAY);
+        return Number.isSafeInteger(state.day) ? state.day : null;
+    }
+
+    function projected(fan, day) {
+        var loyalty = fan.loyalty, joined = fan.joined, leftDay = fan.leftDay;
+        if (joined && Number.isSafeInteger(fan.lastDay) && Number.isSafeInteger(day)) {
+            var start = Math.max(fan.lastDay + 4, fan.decayDay);
+            var lost = Math.max(0, day - start);
+            loyalty = Math.max(0, loyalty - lost * 4);
+            if (lost && loyalty < 20) {
+                leftDay = start + Math.max(1, Math.floor((fan.loyalty - 20) / 4) + 1);
+                joined = false;
+            }
+        }
+        return { loyalty: loyalty, joined: joined, leftDay: leftDay };
+    }
+
+    function addActivity(fan, entry) {
+        fan.activity = fan.activity.slice(-9).concat(entry);
+    }
+
+    function settle(fan, day) {
+        if (day <= fan.decayDay) return;
+        var status = projected(fan, day);
+        if (fan.joined && !status.joined) {
+            fan.streak = 0;
+            addActivity(fan, { day: status.leftDay, type: 'leave' });
+        }
+        Object.assign(fan, status, { decayDay: day });
+        fan.participation = fan.participation.filter(function (entry) { return entry[0] > day - 14; });
+    }
+
+    function preference(fan, item) {
+        var bias = fan.bias === item.author;
+        var topic = item.topic;
+        switch (fan.trait) {
+        case 'group': return ['members', 'unit', 'reunion', 'join', 'anniversary', 'debut'].indexOf(topic) >= 0 ? 20 : 9;
+        case 'solo': return bias ? 24 : -6;
+        case 'photo': return item.photo || ['photo', 'selfie', 'shoot', 'fashion'].indexOf(topic) >= 0 ? 25 : 1;
+        case 'stage': return ['show', 'debutStage', 'dance', 'vocal', 'practice', 'busking', 'comeback', 'record'].indexOf(topic) >= 0 ? 23 : 2;
+        case 'merch': return ['goods', 'fansign', 'teaser', 'record'].indexOf(topic) >= 0 ? 22 : 0;
+        default: return (bias ? 7 : 0) + (importance(topic) ? 12 : -10);
+        }
+    }
+
+    function stableNumber(value) {
+        var number = 0;
+        for (var i = 0; i < value.length; i++) number = (number * 31 + value.charCodeAt(i)) >>> 0;
+        return number;
+    }
+
+    function fanId(index) { return 'f' + (index + 1); }
+
     function plan(job, saved) {
         var en = ZoiPopI18n.isEnglish;
-        var ids = job.ids, names = job.members.map(function (m) { return m.name; });
-        var state = saved && saved.version === 2
-            ? JSON.parse(JSON.stringify(saved))
-            : { version: 2, turn: 0, lastRecruit: 0, fans: [] };
-        var fans = [], newFans = [], slots = [], posts = [];
+        var ids = job.ids, names = job.members.map(function (member) { return member.name; });
+        var state = saved && saved.version === 2 && Array.isArray(saved.fans)
+            ? JSON.parse(JSON.stringify(saved)) : { version: 2, fans: [] };
         var originalCount = state.fans.length;
-        var sent = {};
-        function label(id) { return names[ids.indexOf(id)] || ''; }
-        function memoryLabels(fan, localized) {
-            return fan.memory.filter(function (entry) { return label(entry.by); }).map(function (entry) {
-                return label(entry.by) + ' / ' + (localized && !en ? topics[entry.topic] || '소식' : entry.topic);
-            });
+        var fans = [], newFans = [], slots = [], posts = [], memories = [];
+        var traits = {}, memoryIds = new Map(), sent = new Set();
+        state.memories = state.memories || {};
+        if (!Number.isSafeInteger(state.dayOffset) && job.clockAnchor &&
+            Number.isSafeInteger(job.clockAnchor.gameMinute) && rawDay(job.clockAnchor.ticks) !== null) {
+            var rawMinute = Math.floor(job.clockAnchor.ticks / (TICKS_PER_DAY / MINUTES_PER_DAY));
+            var delta = job.clockAnchor.gameMinute - rawMinute;
+            state.dayOffset = delta >= 0 && delta < MINUTES_PER_DAY * 365 ? 0 : Math.floor(delta / MINUTES_PER_DAY);
         }
-        function recruit(author, turn) {
-            var index = state.fans.length;
-            var id = 'f' + (index + 1);
-            state.fans.push({ handle: '@zoi_fan_' + (index + 1), bias: author,
-                loyalty: 35, last: 0, joined: false, memory: [], streak: 0 });
+        var firstDay = job.items.map(function (item) { return calendarDay(state, item); }).find(Number.isSafeInteger);
+        if (!Number.isSafeInteger(firstDay)) {
+            if (!Number.isSafeInteger(job.gameMinute)) throw { code: 'game_clock' };
+            firstDay = Math.floor(job.gameMinute / MINUTES_PER_DAY);
+        }
+        if (!Number.isSafeInteger(state.nextRecruitDay)) state.nextRecruitDay = firstDay + RECRUIT_INTERVAL;
+        if (!Number.isSafeInteger(state.recruits)) state.recruits = 0;
+        delete state.turn;
+        delete state.lastRecruit;
+        function label(id) { return names[ids.indexOf(id)] || ''; }
+        function biasCount(id) {
+            return state.fans.filter(function (fan) { return fan.bias === id; }).length;
+        }
+        function chooseBias(author) {
+            return ids.slice().sort(function (a, b) {
+                return biasCount(a) - biasCount(b) || Number(b === author) - Number(a === author);
+            })[0];
+        }
+        function initialize(fan, index) {
+            if (!label(fan.bias)) fan.bias = chooseBias();
+            fan.trait = fan.trait || TRAIT_IDS[index % TRAIT_IDS.length];
+            if (Number.isSafeInteger(fan.decayDay)) return;
+            fan.lastDay = firstDay;
+            fan.decayDay = firstDay;
+            fan.recent = [];
+            fan.important = [];
+            fan.relations = {};
+            fan.participation = [];
+            fan.activity = [];
+            fan.streak = 0;
+            // Legacy memories have no source or date. Keep them for existing AI voices until newer memories fill the list.
+            fan.legacy = (fan.memory || []).filter(function (entry) { return !!label(entry.by); });
+            delete fan.memory;
+            delete fan.other;
+        }
+        state.fans.forEach(initialize);
+
+        function recruit(item) {
+            var index = state.fans.length, id = fanId(index);
+            var fan = { handle: '@zoi_fan_' + (index + 1), bias: chooseBias(item.author),
+                loyalty: 35, joined: false };
+            initialize(fan, index);
+            state.fans.push(fan);
             newFans.push(id);
-            state.lastRecruit = turn;
             return index;
         }
-        state.fans.forEach(function (fan, i) {
-            if (!label(fan.bias)) fan.bias = ids[i % ids.length];
-        });
-        // Capture memories from before this batch. Current posts are already in the request.
-        var profiles = state.fans.map(function (fan, i) {
-            return { id: 'f' + (i + 1), voice: fan.voice, bias: label(fan.bias),
-                loyalty: fan.loyalty, memories: memoryLabels(fan, false) };
-        });
+        function recruitCredits(day) {
+            if (day >= state.nextRecruitDay) {
+                var arrivals = 1 + Math.floor((day - state.nextRecruitDay) / RECRUIT_INTERVAL);
+                state.nextRecruitDay += arrivals * RECRUIT_INTERVAL;
+                state.recruits = Math.min(FAN_LIMIT - state.fans.length, state.recruits + arrivals);
+            }
+        }
+        function remember(fan, key) {
+            function newer(a, b) {
+                var first = state.memories[a], second = state.memories[b];
+                return second.day - first.day || second.ticks - first.ticks;
+            }
+            fan.recent = [key].concat(fan.recent.filter(function (entry) { return entry !== key; })).sort(newer).slice(0, 5);
+            if (state.memories[key].importance) {
+                fan.important = [key].concat(fan.important.filter(function (entry) { return entry !== key; })).sort(function (a, b) {
+                    return state.memories[b].importance - state.memories[a].importance || newer(a, b);
+                }).slice(0, 5);
+            }
+            if (fan.recent.length >= 5) delete fan.legacy;
+        }
+        function memoryRefs(fan, currentKey, day) {
+            var keys = fan.recent.concat(fan.important).filter(function (key, i, all) {
+                var entry = state.memories[key];
+                return key !== currentKey && all.indexOf(key) === i && entry && entry.day <= day;
+            });
+            var refs = keys.map(function (key) {
+                var entry = state.memories[key];
+                if (!memoryIds.has(key)) {
+                    memoryIds.set(key, memories.length);
+                    memories.push({ member: entry.member, day: entry.day, summary: entry.summary,
+                        topic: entry.topic, important: entry.importance > 0 });
+                }
+                return memoryIds.get(key);
+            });
+            (fan.legacy || []).slice(0, Math.max(0, 5 - fan.recent.length)).forEach(function (entry) {
+                if (!label(entry.by)) return;
+                var key = 'legacy/' + entry.by + '/' + entry.topic;
+                if (!memoryIds.has(key)) {
+                    memoryIds.set(key, memories.length);
+                    memories.push({ member: label(entry.by), day: null, summary: topicLabel(entry.topic),
+                        topic: entry.topic, important: false });
+                }
+                var reference = memoryIds.get(key);
+                if (refs.indexOf(reference) < 0) refs.push(reference);
+            });
+            return refs;
+        }
+        function pickTarget(index, selected, n, day, seed) {
+            var fan = state.fans[index];
+            return selected.slice(0, n).map(function (candidate, position) {
+                var other = state.fans[candidate];
+                var tie = fan.relations[fanId(candidate)];
+                var score = (other.bias === fan.bias ? 5 : 0) + (other.trait === fan.trait ? 4 : 0) +
+                    (tie ? Math.min(10, tie.count * 2) - (day === tie.day ? 14 : 0) : 4) +
+                    stableNumber(seed + '/reply/' + index + '/' + candidate) % 17;
+                return { index: candidate, position: position, score: score };
+            }).sort(function (a, b) { return b.score - a.score; })[0];
+        }
+        function link(index, target, day) {
+            var fan = state.fans[index], other = state.fans[target];
+            var prior = fan.relations[fanId(target)];
+            var tie = { count: prior ? Math.min(9999, prior.count + 1) : 1, day: day };
+            fan.relations[fanId(target)] = tie;
+            other.relations[fanId(index)] = tie;
+            return prior ? Math.min(3, prior.count) : 0;
+        }
 
         job.items.forEach(function (item) {
-            var turn = ++state.turn, author = item.author, topic = item.topic;
+            var authoredDay = calendarDay(state, item);
+            if (authoredDay === null) authoredDay = firstDay;
+            var day = Number.isSafeInteger(state.day) ? Math.max(state.day, authoredDay) : authoredDay;
+            state.day = day;
+            recruitCredits(day);
+            var author = item.author, topic = item.topic, key = author + '/' + item.id, seed = key + '/' + item.ticks;
             var ranked = state.fans.map(function (fan, i) {
-                var gap = turn - fan.last;
-                if (fan.joined && gap > 5) {
-                    fan.loyalty = Math.max(0, fan.loyalty - 12);
-                    if (fan.loyalty < 20) { fan.joined = false; fan.last = turn; fan.streak = 0; }
-                }
-                var affinity = fan.memory.some(function (m) { return m.topic === topic; });
-                var score = (fan.bias === author ? 25 : 0) + fan.loyalty / 4 + (affinity ? 6 : 0)
-                    + (i * 19 + turn * 13) % 37 - (gap === 1 && fan.joined ? 32 : 0);
-                if (!fan.joined && fan.last && turn - fan.last < 6) score -= 100;
+                settle(fan, day);
+                var total = fan.participation.reduce(function (count, entry) { return count + entry[1]; }, 0);
+                var today = fan.participation.find(function (entry) { return entry[0] === day; });
+                var score = preference(fan, item) + (fan.bias === author ? 8 : 0) + Math.floor(fan.loyalty / 10) +
+                    stableNumber(seed + '/' + i) % 29 - total * 5 - (today ? today[1] * 13 : 0);
+                if (!fan.joined) score += Number.isSafeInteger(fan.leftDay) && day - fan.leftDay < 3 ? -1000 : -12;
                 return { index: i, score: score };
             }).sort(function (a, b) { return b.score - a.score; });
-            var selected = ranked.slice(0, item.posts.length).map(function (entry) { return entry.index; });
-            while (selected.length < item.posts.length) selected.push(recruit(author, turn));
-            if (!newFans.length && state.fans.length < FAN_LIMIT && turn - state.lastRecruit >= RECRUIT_INTERVAL) {
-                selected[selected.length - 1] = recruit(author, turn);
-            }
-
-            var first = slots.length + 1;
-            var writers = [];
+            var needed = item.posts.length;
+            var arrivals = Math.min(needed, FAN_LIMIT - state.fans.length,
+                Math.max(needed - ranked.length, state.recruits));
+            var selected = ranked.slice(0, needed - arrivals).map(function (entry) { return entry.index; });
+            state.recruits = Math.max(0, state.recruits - arrivals);
+            while (selected.length < needed) selected.push(recruit(item));
+            var first = slots.length + 1, writers = [];
+            state.memories[key] = { author: author, source: item.id, ticks: item.ticks, member: label(author),
+                day: authoredDay, summary: clip(item.text || item.tags, 72) || (en ? 'Photo post' : '사진 게시물'),
+                topic: topic, importance: importance(topic) };
             selected.forEach(function (index, n) {
-                var id = 'f' + (index + 1);
-                var fan = state.fans[index];
-                if (index < originalCount && !sent[id]) {
-                    sent[id] = true;
-                    fans.push(profiles[index]);
+                var id = fanId(index), fan = state.fans[index];
+                traits[id] = fan.trait;
+                if (index < originalCount && !sent.has(id)) {
+                    sent.add(id);
+                    fans.push({ id: id, voice: fan.voice, bias: label(fan.bias), loyalty: fan.loyalty });
                 }
                 var event = '';
-                if (!fan.joined) {
-                    event = fan.last ? 'return' : 'join';
+                var canReturn = !Number.isSafeInteger(fan.leftDay) || day - fan.leftDay >= 3;
+                if (!fan.joined && canReturn) {
+                    event = fan.last || fan.activity.length ? 'return' : 'join';
                     fan.loyalty = Math.max(35, fan.loyalty);
                     fan.joined = true;
+                    delete fan.leftDay;
                 }
-                fan.streak = fan.other === author ? fan.streak + 1 : 1;
-                fan.other = author;
-                if (fan.bias !== author && fan.streak >= (fan.loyalty >= 70 ? 5 : 3)) {
-                    fan.bias = author;
-                    event = 'switch';
+                var today = fan.participation[fan.participation.length - 1];
+                if (!today || today[0] !== day) {
+                    today = [day, 0];
+                    fan.participation.push(today);
                 }
-                fan.loyalty = Math.min(100, Math.max(0, fan.loyalty + (fan.bias === author ? 4 : -2)));
-                fan.last = turn;
-                var reply = n >= 2 && n === selected.length - 1;
-                var memory = memoryLabels(fan, true);
-                var profile = [(en ? 'Bias ' : '최애 ') + label(fan.bias),
-                    (en ? 'Loyalty ' : '충성도 ') + fan.loyalty];
-                if (event) profile.push(en ? event : { join: '입덕', return: '재입덕', switch: '최애 변경' }[event]);
-                if (memory.length) profile.push((en ? 'Memory ' : '기억 ') + memory.join(', '));
-                slots.push({ index: index, snapshot: profile.join(' · '), replyTo: reply ? slots[first - 1].index : null });
-                writers.push([slots.length, id, reply ? first : 0, event]);
-                fan.memory = fan.memory.slice(-1).concat({ by: author, topic: topic });
+                if (fan.joined && !today[1]) {
+                    fan.streak = fan.other === author ? fan.streak + 1 : 1;
+                    fan.other = author;
+                    var biasDelta = biasCount(fan.bias) - biasCount(author);
+                    var switchThreshold = (fan.trait === 'solo' || fan.loyalty >= 70 ? 5 : 3) +
+                        (biasDelta === 0 ? 1 : 0);
+                    if (!event && fan.bias !== author && fan.trait !== 'group' &&
+                        fan.streak >= switchThreshold && biasDelta >= 0 &&
+                        (!Number.isSafeInteger(fan.switchedDay) || day - fan.switchedDay >= 7)) {
+                        fan.bias = author;
+                        fan.switchedDay = day;
+                        event = 'switch';
+                    }
+                    fan.loyalty = Math.min(100, fan.loyalty + (fan.bias === author ? 4 : 2));
+                }
+                today[1]++;
+                if (fan.joined) fan.lastDay = day;
+                fan.decayDay = day;
+                delete fan.last;
+                var reply = n > 0 && (n === selected.length - 1 || (selected.length >= 5 && n === 2));
+                var target = reply ? pickTarget(index, selected, n, day, seed) : null;
+                var tie = target ? link(index, target.index, day) : 0;
+                var snapshot = [(en ? 'Bias ' : '최애 ') + label(fan.bias), (en ? 'Loyalty ' : '충성도 ') + fan.loyalty];
+                if (event) snapshot.push(en ? event : { join: '입덕', return: '재입덕', switch: '최애 변경' }[event]);
+                slots.push({ index: index, snapshot: snapshot.join(' · '), replyTo: target ? target.index : null });
+                writers.push([slots.length, id, target ? first + target.position : 0, event,
+                    memoryRefs(fan, key, authoredDay), tie, ids.indexOf(fan.bias)]);
+                var activity = { day: day, type: event || (target ? 'reply' : 'post'), author: author, source: item.id };
+                if (target) activity.replyTo = fanId(target.index);
+                addActivity(fan, activity);
+                remember(fan, key);
             });
             posts.push({ member: ids.indexOf(author), text: item.text, tags: item.tags,
-                hasPhoto: item.photo, writers: writers });
+                hasPhoto: item.photo, day: authoredDay, writers: writers });
+        });
+        var retained = new Set();
+        state.fans.forEach(function (fan) {
+            fan.recent.concat(fan.important).forEach(function (key) { retained.add(key); });
+        });
+        Object.keys(state.memories).forEach(function (key) {
+            if (!retained.has(key)) delete state.memories[key];
         });
         return { state: state, slots: slots,
-            batch: { group: job.group, members: job.members, fans: fans, newFans: newFans, posts: posts } };
+            batch: { group: job.group, members: job.members, fans: fans, newFans: newFans, posts: posts,
+                traits: traits, memories: memories } };
     }
 
     function resolve(plan, generated, team) {
@@ -157,6 +380,26 @@ window.ZoiPopFandom = (function () {
     function fanHandle(fan, id) {
         return fan && fan.handle ||
             (typeof id === 'string' && /^f[1-9][0-9]*$/.test(id) ? '@zoi_fan_' + id.slice(1) : '');
+    }
+
+    function profile(fandom, team, id, minute) {
+        var fan = findFan(fandom, team, id);
+        if (!fan) return null;
+        var state = fandom[team];
+        var day = Number.isSafeInteger(minute) ? Math.floor(minute / MINUTES_PER_DAY) : state.day;
+        var status = projected(fan, day);
+        function memoryEntries(keys) {
+            return (keys || []).map(function (key) { return state.memories[key]; }).filter(Boolean);
+        }
+        var relations = Object.keys(fan.relations || {}).map(function (other) {
+            return Object.assign({ id: other, name: (findFan(fandom, team, other) || {}).name }, fan.relations[other]);
+        }).sort(function (a, b) { return b.count - a.count || b.day - a.day; });
+        var activity = (fan.activity || []).slice();
+        if (fan.joined && !status.joined) activity = activity.slice(-9).concat({ day: status.leftDay, type: 'leave' });
+        return { fan: fan, loyalty: status.loyalty, joined: status.joined,
+            trait: fan.trait || TRAIT_IDS[(Number(id.slice(1)) - 1) % TRAIT_IDS.length],
+            recent: memoryEntries(fan.recent), important: memoryEntries(fan.important),
+            relations: relations, activity: activity };
     }
 
     function display(post, fandom) {
@@ -261,5 +504,6 @@ window.ZoiPopFandom = (function () {
         });
     }
 
-    return { plan: plan, resolve: resolve, display: display, migrate: migrate, detachTeam: detachTeam };
+    return { plan: plan, resolve: resolve, display: display, migrate: migrate, detachTeam: detachTeam,
+        profile: profile, traitLabel: traitLabel, topicLabel: topicLabel };
 })();

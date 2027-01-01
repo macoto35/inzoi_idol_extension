@@ -21,7 +21,9 @@ CONFIG = DEFAULT_CONFIG
 FAN_LIMIT = 20
 BATCH_LIMIT = 60
 DAILY_LIMIT = 100
-ROUTES = {"/connect": 2048, "/usage": 2048, "/cancel": 2048, "/generate": 98304}
+MEMORY_LIMIT = FAN_LIMIT * 10 + BATCH_LIMIT
+TRAITS = {"group", "solo", "photo", "stage", "merch", "quiet"}
+ROUTES = {"/connect": 2048, "/usage": 2048, "/cancel": 2048, "/generate": 393216}
 TOKEN = secrets.token_urlsafe(18)
 LOCK = threading.Lock()
 ENV = {key: value for key, value in os.environ.items()
@@ -86,11 +88,17 @@ def text_field(value, limit, minimum=0):
     return value
 
 
+def valid_game_day(value):
+    return type(value) is int and -10_000_000 <= value <= 10_000_000
+
+
 def parse_batch(data):
     identifier = request_id(data["requestId"])
     language = {"ko": "Korean", "en": "English"}[data["language"]]
     batch = data["batch"]
-    if set(batch) != {"group", "members", "fans", "newFans", "posts"}:
+    base_fields = {"group", "members", "fans", "newFans", "posts"}
+    extended = set(batch) == base_fields | {"traits", "memories"}
+    if not extended and set(batch) != base_fields:
         raise ValueError("Invalid batch fields")
     posts = batch["posts"]
     members = batch["members"]
@@ -110,26 +118,49 @@ def parse_batch(data):
             raise ValueError("Invalid member fields")
         text_field(member["name"], 40, 1)
     for fan in fans:
-        if set(fan) != {"id", "voice", "bias", "loyalty", "memories"}:
+        profile_fields = {"id", "voice", "bias", "loyalty"}
+        if set(fan) != (profile_fields if extended else profile_fields | {"memories"}):
             raise ValueError("Invalid fan fields")
         text_field(fan["voice"], 100, 1)
         text_field(fan["bias"], 40, 1)
         if type(fan["loyalty"]) is not int or not 0 <= fan["loyalty"] <= 100:
             raise ValueError("Invalid fan loyalty")
-        if not isinstance(fan["memories"], list) or len(fan["memories"]) > 2:
-            raise ValueError("Invalid fan memories")
-        for memory in fan["memories"]:
-            text_field(memory, 85, 1)
+        if not extended:
+            if not isinstance(fan["memories"], list) or len(fan["memories"]) > 2:
+                raise ValueError("Invalid fan memories")
+            for memory in fan["memories"]:
+                text_field(memory, 85, 1)
     fan_ids = [fan["id"] for fan in fans] + new_fans
     allowed_ids = {f"f{index}" for index in range(1, FAN_LIMIT + 1)}
     if len(set(fan_ids)) != len(fan_ids) or not set(fan_ids) <= allowed_ids:
         raise ValueError("Invalid fan IDs")
+    memories = batch.get("memories", [])
+    if extended:
+        traits = batch["traits"]
+        if not isinstance(traits, dict) or set(traits) != set(fan_ids) or set(traits.values()) - TRAITS:
+            raise ValueError("Invalid fan traits")
+        if not isinstance(memories, list) or len(memories) > MEMORY_LIMIT:
+            raise ValueError("Invalid memory catalog")
+        for memory in memories:
+            if not isinstance(memory, dict) or set(memory) != {"member", "day", "summary", "topic", "important"}:
+                raise ValueError("Invalid memory fields")
+            if type(memory["important"]) is not bool or (
+                    memory["day"] is None and memory["important"]) or (
+                    memory["day"] is not None and not valid_game_day(memory["day"])):
+                raise ValueError("Invalid memory timing")
+            text_field(memory["member"], 40, 1)
+            text_field(memory["summary"], 72, 1)
+            text_field(memory["topic"], 40, 1)
     counts = []
     used_fans = set()
+    used_memories = set()
     next_line = 1
     for post in posts:
-        if set(post) != {"member", "text", "tags", "hasPhoto", "writers"}:
+        post_fields = {"member", "text", "tags", "hasPhoto", "writers"}
+        if set(post) != (post_fields | {"day"} if extended else post_fields):
             raise ValueError("Invalid post fields")
+        if extended and not valid_game_day(post["day"]):
+            raise ValueError("Invalid game day")
         if type(post["member"]) is not int or not 0 <= post["member"] < len(members):
             raise ValueError("Invalid member index")
         if type(post["hasPhoto"]) is not bool:
@@ -142,18 +173,34 @@ def parse_batch(data):
         first_line = next_line
         post_fans = set()
         for writer in writers:
-            line, fan_id, reply_to, event = writer
-            if (not isinstance(writer, list) or type(line) is not int or type(reply_to) is not int
+            if not isinstance(writer, list) or len(writer) != (7 if extended else 4):
+                raise ValueError("Invalid writer fields")
+            line, fan_id, reply_to, event = writer[:4]
+            if (type(line) is not int or type(reply_to) is not int
                     or line != next_line or fan_id not in fan_ids or fan_id in post_fans
-                    or reply_to not in {0, first_line} or reply_to == line
+                    or (reply_to != 0 and not first_line <= reply_to < next_line)
                     or event not in {"", "join", "return", "switch"}):
                 raise ValueError("Invalid writer assignment")
+            if extended:
+                refs, relationship, bias = writer[4:]
+                if (not isinstance(refs, list) or len(refs) > 10
+                        or any(type(ref) is not int or not 0 <= ref < len(memories) for ref in refs)
+                        or len(set(refs)) != len(refs)):
+                    raise ValueError("Invalid writer memories")
+                if any(memories[ref]["day"] is not None and memories[ref]["day"] > post["day"] for ref in refs):
+                    raise ValueError("Memory is newer than the post")
+                if (type(relationship) is not int or not 0 <= relationship <= 3
+                        or (relationship and not reply_to) or type(bias) is not int or not 0 <= bias < len(members)):
+                    raise ValueError("Invalid writer context")
+                used_memories.update(refs)
             post_fans.add(fan_id)
             next_line += 1
         used_fans.update(post_fans)
         counts.append(len(writers))
     if used_fans != set(fan_ids):
         raise ValueError("Unused fan profiles")
+    if used_memories != set(range(len(memories))):
+        raise ValueError("Unused memories")
     if type(data["reactionCount"]) is not int or sum(counts) != data["reactionCount"] or sum(counts) > BATCH_LIMIT:
         raise ValueError("Invalid reaction count")
     return identifier, language, batch, counts, daily_limit
@@ -292,14 +339,25 @@ def usage_count():
 
 def generate(identifier, language, batch, counts, daily_limit):
     count = sum(counts)
+    writer_context = (
+        "Each writer is [reaction number, fan ID, earlier reply-to number in the same post or 0, event, "
+        "zero-based memory indexes, prior familiarity level 0–3, zero-based favorite member]. "
+        "Each memory is a public post summary with a member and game day. A null day is an undated older topic. "
+        "Use a relevant memory only when it naturally connects to the current post, including a different member's post. "
+        "Express familiarity as casual recognition or a shared interest. Address the assigned reply naturally. "
+        "Keep each fan's trait in their voice and subject choice. Group fans follow team dynamics, solo fans "
+        "center their favorite, photo fans notice attachments without describing them, stage fans focus on "
+        "performance, merch fans discuss goods, and quiet fans use short, low-key wording. "
+        if "traits" in batch else
+        "Each writer is [reaction number, fan ID, reply-to number or 0, event]. Recall relevant memories only. "
+    )
     prompt = (
-        f"Write {count} distinct casual fan reactions in {language}. Posts are chronological. "
-        "Member indexes are zero-based. Each writer is [reaction number, fan ID, reply-to number or 0, event]. "
+        f"Write {count} distinct casual fan reactions in {language}. "
+        "Posts are in source order. Member indexes are zero-based. " + writer_context +
         "Use existing fan voices from fans. For every ID in newFans invent one distinct fictional fan "
         f"with a nickname in {language} (max 20 characters) and a reusable voice in {language} (max 100 characters). "
         "Keep that voice consistent in all assigned reactions. "
-        "Keep loyalty and participation changes implicit. Recall relevant memories only. "
-        "Connect related posts by different members when appropriate. Reply to the indicated fan line. "
+        "Keep loyalty, traits, game dates, and participation changes implicit. Reply to the indicated fan line. "
         "Do not invent events, describe unseen photos, or use tools or files. "
         'Return only a JSON object with "newFans" (array of objects with "id", "name", "voice"; '
         'empty when the request has no new IDs) and "reactions" (array of plain strings). '
