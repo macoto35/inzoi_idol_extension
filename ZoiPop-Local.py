@@ -164,20 +164,34 @@ def parse_batch(data):
     used_fans = set()
     used_memories = set()
     next_line = 1
+    event_ranges = {
+        "stage-booked": (3, 5), "performance": (5, 8),
+        "goods-release": (3, 5), "goods-purchase": (1, 3),
+        "debut": (2, 4), "fan-meeting": (2, 4), "awards-ceremony": (2, 4), "award": (2, 4),
+    }
     for post in posts:
+        if not isinstance(post, dict):
+            raise ValueError("Invalid post")
         post_fields = {"member", "text", "tags", "hasPhoto", "writers"}
+        kind = post.get("kind") if extended else None
+        if extended and "kind" in post:
+            if kind not in event_ranges or post["hasPhoto"] is not False or post["tags"] != "":
+                raise ValueError("Invalid event source")
+            post_fields.add("kind")
         if set(post) != (post_fields | {"day"} if extended else post_fields):
             raise ValueError("Invalid post fields")
         if extended and not valid_game_day(post["day"]):
             raise ValueError("Invalid game day")
-        if type(post["member"]) is not int or not 0 <= post["member"] < len(members):
+        member = post["member"]
+        if not (kind and member is None) and (type(member) is not int or not 0 <= member < len(members)):
             raise ValueError("Invalid member index")
         if type(post["hasPhoto"]) is not bool:
             raise ValueError("Invalid attachment flag")
         text_field(post["text"], 600, 0 if post["hasPhoto"] else 1)
         text_field(post["tags"], 120)
         writers = post["writers"]
-        if not (isinstance(writers, list) and 1 <= len(writers) <= 8):
+        minimum, maximum = event_ranges[kind] if kind else (1, 8)
+        if not (isinstance(writers, list) and minimum <= len(writers) <= maximum):
             raise ValueError("Invalid writer count")
         first_line = next_line
         post_fans = set()
@@ -379,6 +393,15 @@ def generate(identifier, language, batch, counts, daily_limit):
         "the fandom by its supplied name. Let one-pick fans notice their favorite's position when relevant. "
         "Do not repeat profile details mechanically or invent missing names, positions, or leadership. "
         "A generic numbered member name is a placeholder. Do not quote it in a reaction. "
+        "A source with kind is confirmed game news. Its text is a factual headline, not a quote from an idol. "
+        "A null member means the news concerns the team as a whole. React to the stated news and its kind. "
+        "A stage-booked source is an upcoming performance. A performance source contains results. "
+        "An awards-ceremony source confirms participation, not a win. An award source confirms a win. "
+        "Only use factual details supplied in the headline or relevant public memories. Do not invent dates, places, "
+        "ticket details, songs, choreography, appearances, other people, award names, numbers, sales, or stock. "
+        "For goods-purchase, at most one fan may speak as the buyer and the others may respond to the news or that comment. "
+        "A purchase confirms only that a sale happened. Never invent payment, delivery, packaging, quality, or use. "
+        "Subjective hopes, anticipation, encouragement, congratulations, and replies are welcome. "
         "Use existing fan voices from fans. For every ID in newFans invent one distinct fictional fan "
         f"with a nickname in {language} (max 20 characters) and a reusable voice in {language} (max 100 characters). "
         f"Keep that voice consistent in all assigned reactions. {korean_register}"

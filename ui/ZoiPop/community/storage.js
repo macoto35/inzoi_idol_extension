@@ -6,6 +6,12 @@ window.ZoiPopCommunityStorage = (function () {
     var COMPONENTS = ['community', 'communityAI', 'fandom', 'communityStorage', 'communityEvents'];
     var EVENTS_PER_TEAM = 32;
     var EVENT_BUDGET = 65000;
+    var QUEUE_LIMIT = 100;
+    var eventTypes = {
+        'stage-booked': '콘서트', performance: '콘서트',
+        'goods-release': '굿즈', 'goods-purchase': '굿즈',
+        debut: '데뷔', 'fan-meeting': '팬 미팅', 'awards-ceremony': '시상식', award: '수상'
+    };
     var eventRevision = 0;
 
     function bytes(value) {
@@ -39,12 +45,42 @@ window.ZoiPopCommunityStorage = (function () {
         return entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : {};
     }
 
+    function fillEventQueue(key) {
+        var state = wf.state;
+        var pref = (state.communityAI || {})[key];
+        var entry = (state.communityEvents || {})[key];
+        if (!pref || pref.enabled === false || !entry || !Array.isArray(entry.groups)) return;
+        var queue = pref.queue || (pref.queue = []);
+        var known = new Set(queue.filter(function (item) { return item.event; })
+            .map(function (item) { return item.id; }));
+        var waiting = entry.groups.filter(function (group) { return group.pendingAI && !known.has(group.id); })
+            .sort(function (a, b) { return a.posts[0].minute - b.posts[0].minute; });
+        for (var i = 0; i < waiting.length && queue.length < QUEUE_LIMIT; i++) {
+            queue.push({ event: waiting[i].subtype, id: waiting[i].id, fallback: false });
+            if (!fits()) {
+                queue.pop();
+                break;
+            }
+        }
+    }
+
+    function clearEventQueue(team) {
+        var groups = eventsFor(team).groups || [];
+        groups.forEach(function (group) { delete group.pendingAI; });
+    }
+
+    function hasLikes(group) {
+        return group.posts.some(function (post) { return post && post.liked; }) ||
+            (group.standardPosts || []).some(function (post) { return post && post.liked; });
+    }
+
     function saveEvents(team, minute, changes, groups) {
         var key = teamKey(team);
         if (!/^team_\d+_\d+$/.test(key)) return false;
         var state = wf.state;
         var prior = state.communityEvents;
         var entry = eventsFor(team);
+        var pref = (state.communityAI || {})[key];
         var old = Array.isArray(entry.groups) ? entry.groups.filter(function (group) {
             return group && Array.isArray(group.posts) && group.posts[0] && Number.isSafeInteger(group.posts[0].minute);
         }) : [];
@@ -52,17 +88,24 @@ window.ZoiPopCommunityStorage = (function () {
         var incoming = groups.filter(function (group) {
             if (ids.has(group.id)) return false;
             ids.add(group.id);
+            if (pref && pref.enabled !== false && eventTypes[group.subtype] &&
+                (!Number.isSafeInteger(pref.eventSince) || group.posts[0].minute >= pref.eventSince)) {
+                group.pendingAI = true;
+            }
             return true;
         });
         if (!incoming.length && Object.keys(changes).every(function (field) {
             return JSON.stringify(changes[field]) === JSON.stringify(entry[field]);
         })) return false;
         var next = Object.assign({}, prior);
+        var sorted = incoming.concat(old).sort(function (a, b) {
+            return Number(hasLikes(b)) - Number(hasLikes(a)) || b.posts[0].minute - a.posts[0].minute;
+        });
         next[key] = Object.assign({}, entry, changes, {
             minute: minute,
-            groups: incoming.concat(old).sort(function (a, b) {
-                return Number(!!b.posts[0].liked) - Number(!!a.posts[0].liked) || b.posts[0].minute - a.posts[0].minute;
-            }).slice(0, EVENTS_PER_TEAM)
+            groups: sorted.filter(function (group, index) {
+                return index < EVENTS_PER_TEAM || group.pendingAI || hasLikes(group);
+            })
         });
         var baseSize = bytes(Object.assign({}, state, { communityEvents: {} })) - 2;
         var available = Math.min(EVENT_BUDGET, LIMIT - baseSize);
@@ -74,7 +117,7 @@ window.ZoiPopCommunityStorage = (function () {
                 if (!Array.isArray(groups)) return;
                 groups.forEach(function (group) {
                     var post = group && group.posts && group.posts[0];
-                    if (post && !post.liked && Number.isSafeInteger(post.minute)) {
+                    if (post && !hasLikes(group) && !group.pendingAI && Number.isSafeInteger(post.minute)) {
                         removable.push({ team: team, group: group, minute: post.minute });
                     }
                 });
@@ -90,6 +133,7 @@ window.ZoiPopCommunityStorage = (function () {
             if (exceedsLimit()) return false;
         }
         state.communityEvents = next;
+        fillEventQueue(key);
         return incoming.some(function (group) { return next[key].groups.indexOf(group) >= 0; });
     }
 
@@ -196,7 +240,7 @@ window.ZoiPopCommunityStorage = (function () {
                 return;
             }
             queue.forEach(function (entry) {
-                if (!entry) return;
+                if (!entry || entry.event) return;
                 var author = String(entry.author);
                 if (!pending.has(author)) pending.set(author, new Set());
                 pending.get(author).add(String(entry.id));
@@ -242,19 +286,19 @@ window.ZoiPopCommunityStorage = (function () {
         });
 
         Object.keys(events).forEach(function (key) {
-            if (disbanded.has(key)) {
+            var entry = events[key];
+            if (!entry || !Array.isArray(entry.groups)) return;
+            var retained = entry.groups.filter(function (group) {
+                return group && (group.pendingAI || (!reset && !disbanded.has(key) && Array.isArray(group.posts) && group.posts.some(function (post) {
+                    return post && (minute == null || !Number.isSafeInteger(post.minute) ||
+                        post.minute > minute - HISTORY_DAYS * 1440);
+                })));
+            });
+            if (disbanded.has(key) && !retained.length) {
                 delete events[key];
                 changedEvents = true;
                 return;
             }
-            var entry = events[key];
-            if (!entry || !Array.isArray(entry.groups)) return;
-            var retained = reset ? [] : entry.groups.filter(function (group) {
-                return group && Array.isArray(group.posts) && group.posts.some(function (post) {
-                    return post && (minute == null || !Number.isSafeInteger(post.minute) ||
-                        post.minute > minute - HISTORY_DAYS * 1440);
-                });
-            });
             if (retained.length !== entry.groups.length) {
                 events[key] = Object.assign({}, entry, { groups: retained });
                 changedEvents = true;
@@ -402,5 +446,6 @@ window.ZoiPopCommunityStorage = (function () {
 
     return { bytes: bytes, fits: fits, teamKey: teamKey, suppresses: suppresses, recordDisband: recordDisband,
         markActive: markActive, eventsFor: eventsFor, saveEvents: saveEvents,
+        eventTypes: eventTypes, fillEventQueue: fillEventQueue, clearEventQueue: clearEventQueue,
         eventRevision: function () { return eventRevision; }, mount: mount };
 })();

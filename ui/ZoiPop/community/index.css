@@ -30,9 +30,7 @@
   flex-wrap: wrap;
   gap: 5px;
 }
-.fan-detail[hidden], .fan-profile[hidden], .community-list[hidden],
-.community-more[hidden] { display: none; }
-.community-filter, .fan-detail-back {
+.community-filter {
   max-width: 100%;
   min-height: 26px;
   padding: 4px 8px;
@@ -46,20 +44,29 @@
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-.community-filter:hover, .fan-detail-back:hover { background: #dbe5fc; }
+.community-filter:hover { background: #dbe5fc; }
 .community-filter[aria-pressed="true"] {
   border-color: #90e1fb;
   background: #90e1fb;
   color: #fff;
 }
 .fan-detail {
-  margin: 0 4px 6px;
+  margin: 0 4px 8px;
   color: #29395e;
   overflow-wrap: anywhere;
 }
-.fan-detail-name { margin: 7px 0 0; font-size: 16px; }
+.fan-detail .fan-detail-title { margin-bottom: 8px; }
+.fan-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.fan-detail-header > div { min-width: 0; }
+.fan-detail-name { margin: 0; font-size: 16px; }
+.fan-detail-name:focus { outline: none; }
 .fan-detail-handle { color: #546684; font-size: 11px; }
-.fan-history-heading { margin: 9px 0 4px; font-size: 12px; }
 .community-more { display: block; margin: 8px auto; }
 
 .community-ai-action, .timeline-indicator {

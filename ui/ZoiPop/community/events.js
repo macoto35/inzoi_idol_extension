@@ -6,7 +6,6 @@ window.ZoiPopCommunityEvents = (function () {
     var meetingTemplates = ['ZoiPop_FanMeeting', 'SocialEvent_Star_FanMeeting'];
     var ceremonyTemplates = ['SocialEvent_Awards', 'SocialEvent_Awards_Normal'];
     var ranks = ['', 'F', 'C', 'B', 'A', 'S'];
-
     function label(ko, en) {
         return ZoiPopI18n.isEnglish ? en : ko;
     }
@@ -348,7 +347,7 @@ window.ZoiPopCommunityEvents = (function () {
         }
     }
 
-    function rows(team, ids) {
+    function rows(team, ids, ai) {
         if (!team) return [];
         var entry = storage.eventsFor(team);
         var result = [];
@@ -359,10 +358,12 @@ window.ZoiPopCommunityEvents = (function () {
             if (member === undefined) return;
             var sourceLabel = source.kind === 'merch' ? label('굿즈 출시', 'Merch release') :
                 source.kind === 'review' ? label('구매 후기', 'Purchase review') : label('게임 활동', 'Game activity');
-            source.posts.forEach(function (post) {
+            var posts = !ai && source.standardPosts ? source.standardPosts : source.posts;
+            var sourceInfo = Object.assign({}, source, { sourceLabel: sourceLabel });
+            posts.forEach(function (post, slot) {
                 if (!post || typeof post.text !== 'string' || !Number.isSafeInteger(post.minute)) return;
-                result.push({ member: member, memberIds: source.memberIds,
-                    source: Object.assign({}, source, { sourceLabel: sourceLabel }), post: post });
+                result.push({ member: member, memberIds: source.memberIds, sourcePosts: posts, eventSlot: slot,
+                    source: sourceInfo, post: post });
             });
         });
         return result;
