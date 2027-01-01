@@ -5,6 +5,15 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
     var setLoading = window.mountZoiPopLoading(content);
 
     var activeIconSuffix = '-on.png?v=a9fce7';
+    var positions = {
+        'lead-vocal': '리드 보컬',
+        'sub-vocal': '서브 보컬',
+        'lead-dancer': '리드 댄서',
+        'sub-dancer': '서브 댄서',
+        'all-rounder': '올라운더',
+        'producer': '프로듀서'
+    };
+    var defaultPosition = 'all-rounder';
 
     content.innerHTML = `
         <div class="zoipop-app">
@@ -17,12 +26,29 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
                     <img src="resources/avatar-default.png" alt="">
                 </div>
                 <div class="person">
-                    <div class="person-name" id="zoi-name">${ZoiPopText('불러오는 중...')}</div>
+                    <div class="person-name" id="zoi-name">
+                        <span id="zoi-display-name">${ZoiPopText('불러오는 중...')}</span>
+                        <div class="profile-position">
+                            <button id="zoi-position" type="button" aria-label="${ZoiPopText('개인 포지션')}" aria-expanded="false" aria-controls="zoi-position-options" disabled>
+                                <span id="zoi-position-label">${ZoiPopText(positions[defaultPosition])}</span>
+                            </button>
+                            <div id="zoi-position-options" role="group" aria-label="${ZoiPopText('개인 포지션')}" style="display:none">
+                                ${Object.keys(positions).map(function (key) {
+                                    return `<button type="button" data-position="${key}">${ZoiPopText(positions[key])}</button>`;
+                                }).join('')}
+                            </div>
+                        </div>
+                    </div>
                     <div class="person-stats" id="zoi-stats">${ZoiPopText('명성: —, 평판: —')}</div>
                     <div class="team-row">
                         <div class="team-labels">
                             <div class="team-caption">${ZoiPopText('활동 팀')}</div>
                             <div class="team-name" id="team-name">${ZoiPopText('팀 정보를 확인하고 있습니다')}</div>
+                            <div class="team-fame" id="team-fame">${ZoiPopText('팀 평균 명성: ')}—</div>
+                            <div class="team-fandom-name" id="team-fandom-name">
+                                <label for="team-fandom-input">${ZoiPopText('팬덤명:')}</label>
+                                <input id="team-fandom-input" type="text" maxlength="10" disabled>
+                            </div>
                         </div>
                         <button class="refresh" id="refresh" type="button" aria-label="${ZoiPopText('새로고침')}">↻</button>
                     </div>
@@ -99,10 +125,70 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
     window.addEventListener('blur', function () { updateButtonHover(null); });
 
     function mountProfile() {
-        var nameEl = content.querySelector('#zoi-name');
+        var nameEl = content.querySelector('#zoi-display-name');
+        var positionEl = content.querySelector('#zoi-position');
+        var positionLabel = content.querySelector('#zoi-position-label');
+        var positionMenu = content.querySelector('#zoi-position-options');
+        var positionButtons = positionMenu.querySelectorAll('[data-position]');
         var statsEl = content.querySelector('#zoi-stats');
         var teamEl = content.querySelector('#team-name');
+        var teamFameEl = content.querySelector('#team-fame');
+        var fandomEl = content.querySelector('#team-fandom-input');
         var button = content.querySelector('#refresh');
+        var positionId = null;
+        var fandomKey = null;
+
+        function setPositionMenu(open) {
+            positionEl.setAttribute('aria-expanded', String(open));
+            positionMenu.style.display = open ? 'flex' : 'none';
+        }
+
+        function restoreSettings() {
+            var saved = wf.state.profile || {};
+            var position = saved.positions && saved.positions[positionId];
+            if (!Object.prototype.hasOwnProperty.call(positions, position)) position = defaultPosition;
+            var label = ZoiPopText(positions[position]);
+            positionLabel.textContent = label;
+            positionEl.setAttribute('aria-label', ZoiPopText('개인 포지션') + ': ' + label);
+            positionButtons.forEach(function (option) {
+                option.setAttribute('aria-pressed', String(option.getAttribute('data-position') === position));
+            });
+            setPositionMenu(false);
+            fandomEl.value = saved.fandomNames && saved.fandomNames[fandomKey] || '';
+            positionEl.disabled = positionId === null;
+            fandomEl.disabled = fandomKey === null;
+        }
+
+        positionEl.addEventListener('click', function () {
+            if (positionId !== null) setPositionMenu(positionEl.getAttribute('aria-expanded') !== 'true');
+        });
+        positionButtons.forEach(function (option) {
+            option.addEventListener('click', function () {
+                if (positionId === null) return;
+                var saved = wf.state.profile || (wf.state.profile = {});
+                var savedPositions = saved.positions || (saved.positions = {});
+                savedPositions[positionId] = option.getAttribute('data-position');
+                restoreSettings();
+                positionEl.focus();
+            });
+        });
+        content.addEventListener('click', function (event) {
+            if (!positionEl.parentNode.contains(event.target)) setPositionMenu(false);
+        });
+        positionEl.parentNode.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape' || positionEl.getAttribute('aria-expanded') !== 'true') return;
+            setPositionMenu(false);
+            positionEl.focus();
+        });
+
+        fandomEl.addEventListener('input', function () {
+            if (fandomKey === null) return;
+            if (fandomEl.value.length > 10) fandomEl.value = fandomEl.value.slice(0, 10);
+            var saved = wf.state.profile || (wf.state.profile = {});
+            var fandomNames = saved.fandomNames || (saved.fandomNames = {});
+            if (fandomEl.value) fandomNames[fandomKey] = fandomEl.value;
+            else delete fandomNames[fandomKey];
+        });
 
         function getTeamDisplayName(team) {
             var data = team.teamName || team.TeamName || {};
@@ -156,21 +242,28 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
                 while (level + 1 < starts.length && points >= starts[level + 1]) level++;
                 var progress = level + 1 < starts.length
                     ? (points - starts[level]) / (starts[level + 1] - starts[level]) : 0;
-                return { level: level, score: (level + progress).toFixed(1) };
+                return { level: level, score: level + progress };
             });
             var tier = null;
+            var averageFame = null;
             if (levels.length && levels.every(Boolean)) {
                 var average = levels.reduce(function (sum, item) { return sum + item.level; }, 0) / levels.length;
                 tier = average >= (career.idolTeamTierFirstThreshold || 4) ? 1
                     : average >= (career.idolTeamTierSecondThreshold || 2) ? 2 : 3;
+                averageFame = levels.reduce(function (sum, item) { return sum + item.score; }, 0) / levels.length;
             }
-            return { members: members, levels: levels, fame: fame, tier: tier, rank: stageRank(records) };
+            return { members: members, levels: levels, fame: fame, tier: tier, averageFame: averageFame, rank: stageRank(records) };
         }
 
         var statsRequest = 0;
         async function loadStats(entityId, team, api) {
             var request = ++statsRequest;
             statsEl.textContent = ZoiPopText('명성: —, 평판: —');
+            teamFameEl.textContent = ZoiPopText('팀 평균 명성: ') + '—';
+            positionId = entityId || null;
+            fandomKey = team && team.supported && Number.isSafeInteger(team.teamId) && team.teamId >= 0
+                ? team.careerId + ':' + team.teamId : null;
+            restoreSettings();
             if (!entityId) return;
             var ids = team.supported ? team.ids : [entityId];
             var stats = await teamStats(ids, team.performanceRecords, api);
@@ -189,8 +282,11 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
                     : ratio >= (ratios ? ratios[1].minMagnitudeRatio : 0.2) ? 1 : 0;
                 standing = [ZoiPopText('악명'), ZoiPopText('악평'), ZoiPopText('무난함'), ZoiPopText('호평'), ZoiPopText('선망')][2 + Math.sign(rep) * magnitude];
             }
-            statsEl.textContent = ZoiPopText('명성: ') + (levels[index] ? levels[index].score : '—') + ZoiPopText(', 평판: ') + standing;
+            statsEl.textContent = ZoiPopText('명성: ') + (levels[index] ? levels[index].score.toFixed(1) : '—') + ZoiPopText(', 평판: ') + standing;
             if (!team.supported) return;
+            if (stats.averageFame !== null) {
+                teamFameEl.textContent = ZoiPopText('팀 평균 명성: ') + stats.averageFame.toFixed(1);
+            }
             var labels = [];
             if (stats.tier) labels.push(ZoiPopI18n.isEnglish ? 'Tier ' + stats.tier : stats.tier + '군');
             if (stats.rank) labels.push(ZoiPopI18n.isEnglish ? 'Rank ' + stats.rank : stats.rank + '랭크');
@@ -205,7 +301,8 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
             return displayName;
         }
 
-        return { button: button, render: renderCharacter, loadStats: loadStats, teamStats: teamStats, teamName: getTeamDisplayName };
+        return { button: button, render: renderCharacter, loadStats: loadStats, teamStats: teamStats,
+            teamName: getTeamDisplayName, restoreSettings: restoreSettings };
     }
 
     var root = wf.root;
@@ -360,6 +457,11 @@ var zoiPopReady = ZoiPopI18n.initialize().then(function () {
     var fan = window.mountZoiPopFan(content.querySelector('#fan-manage-page'), manage.api);
     var goods = window.mountZoiPopGoods(content.querySelector('#goods-page'), manage.api, resumeSwitch);
     var community = window.mountZoiPopCommunity(content.querySelector('#community-page'), manage.api);
+    var restoreAppState = window._onStateLoaded;
+    window._onStateLoaded = function (state) {
+        profile.restoreSettings();
+        restoreAppState(state);
+    };
     var pages = { 'idol-manage-page': manage, 'fan-manage-page': fan, 'goods-page': goods, 'community-page': community };
     mountPageScrollbar();
 

@@ -239,12 +239,70 @@ main::-webkit-scrollbar,
 }
 
 .person-name {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 5px;
   color: #3b3b3b;
   font-size: 14px;
   font-weight: 800;
+}
+
+#zoi-display-name {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+#zoi-position,
+#zoi-position-options button,
+#team-fandom-input {
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid #c9c9c9;
+  border-radius: 4px;
+  padding: 2px 4px;
+  background: #ffffff;
+  color: #3b3b3b;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.profile-position {
+  position: relative;
+  flex: 0 1 auto;
+}
+
+#zoi-position,
+#zoi-position-options button {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#zoi-position-options {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 11;
+  flex-direction: column;
+  min-width: 100%;
+  padding: 3px;
+  border: 1px solid #c9c9c9;
+  border-radius: 5px;
+  background: #ffffff;
+  box-shadow: 0 2px 5px #c9c9c9;
+}
+
+#zoi-position-options button {
+  border: 0;
+  padding: 4px 6px;
+  text-align: left;
+}
+
+#zoi-position-options button:hover,
+#zoi-position-options button[aria-pressed="true"] {
+  background: #e8eeff;
 }
 
 .person-stats {
@@ -277,6 +335,23 @@ main::-webkit-scrollbar,
   font-size: 12px;
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+
+.team-fame,
+.team-fandom-name {
+  margin-top: 3px;
+  color: #3b3b3b;
+  font-size: 11px;
+}
+
+.team-fandom-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#team-fandom-input {
+  width: 114px;
 }
 
 /* 섹션 제목과 상태 */
