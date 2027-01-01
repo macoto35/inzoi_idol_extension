@@ -2,7 +2,7 @@ window.ZoiPopCommunityStorage = (function () {
     'use strict';
 
     var LIMIT = 990000;
-    var HISTORY_DAYS = 30;
+    var HISTORY_DAYS = 14;
     var COMPONENTS = ['community', 'communityAI', 'fandom', 'communityStorage', 'communityEvents'];
     var EVENTS_PER_TEAM = 32;
     var EVENT_BUDGET = 65000;
@@ -295,11 +295,16 @@ window.ZoiPopCommunityStorage = (function () {
         var operation = null;
 
         function format(value) {
-            return value.toLocaleString(ZoiPopI18n.isEnglish ? 'en-US' : 'ko-KR');
+            return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        }
+
+        function showPanel(show) {
+            panel.style.display = show ? 'block' : 'none';
+            toggle.setAttribute('aria-expanded', String(show));
         }
 
         function update() {
-            if (panel.hidden) return;
+            if (panel.style.display === 'none') return;
             var state = wf.state, subset = {};
             COMPONENTS.concat('communityFanRefs').forEach(function (key) {
                 if (state[key] !== undefined) subset[key] = state[key];
@@ -314,8 +319,7 @@ window.ZoiPopCommunityStorage = (function () {
         function close() {
             operation = null;
             status.textContent = '';
-            panel.hidden = true;
-            toggle.setAttribute('aria-expanded', 'false');
+            showPanel(false);
         }
 
         async function run(erase, isCurrent) {
@@ -380,8 +384,8 @@ window.ZoiPopCommunityStorage = (function () {
             var context = hooks.context();
             function isCurrent() { return context === hooks.context() && main.style.display !== 'none'; }
             var question = erase
-                ? '모든 팬 커뮤 반응과 가상 팬 기록을 지울까요? AI 설정, 생성 대기 기록, 버블리 원본과 다른 기능의 저장은 보관합니다.'
-                : '게임 내 30일이 지난 반응과 해체가 확인된 팀의 반응, 가상 팬 기록, 대기가 없는 AI 설정을 정리할까요? 대기열과 대기 중인 글은 보관합니다.';
+                ? '모든 팀의 팬 반응, 가상 팬 기록, 게임 활동·굿즈 글을 지울까요? AI 설정, 생성 대기 기록, 버블리 원본과 다른 기능의 저장은 보관합니다.'
+                : '게임 내 14일이 지난 버블리 반응과 게임 활동·굿즈 글을 정리할까요? 해체가 확인된 팀은 해당 기록과 가상 팬 기록, 대기가 없는 AI 설정도 정리합니다. 대기열과 대기 중인 글은 보관합니다.';
             api.setConfirmation(ZoiPopText(question), function () {
                 if (!isCurrent()) return;
                 if (hooks.busy()) {
@@ -393,8 +397,7 @@ window.ZoiPopCommunityStorage = (function () {
         }
 
         toggle.addEventListener('click', function () {
-            panel.hidden = !panel.hidden;
-            toggle.setAttribute('aria-expanded', String(!panel.hidden));
+            showPanel(panel.style.display === 'none');
             update();
         });
         clean.addEventListener('click', function () { confirm(false); });
