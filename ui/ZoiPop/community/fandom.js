@@ -11,9 +11,10 @@ window.ZoiPopFandom = (function () {
         photo: ['사진 위주', 'Photo fan'],
         stage: ['무대 위주', 'Performance fan'],
         merch: ['굿즈 위주', 'Merch fan'],
-        quiet: ['소극적 팬', 'Quiet fan']
+        shipper: ['아이돌 커플링 과몰입형', 'Idol shipper']
     };
     var TRAIT_IDS = Object.keys(TRAITS);
+    var PAIRING_TOPIC = /커플링|투\s*샷|둘의\s*조합|듀엣|듀오|케미|둘이\s*(?:함께|같이)|\b(?:duet|duo|sub[ -]?unit|pairing|chemistry)\b/i;
     var IMPORTANT_TOPICS = [
         ['debut', 'debutStage', 'award', 'disband', 'graduation', 'reunion'],
         ['comeback', 'hiatus', 'recovery', 'anniversary', 'prize', 'passed', 'join', 'leader', 'return', 'contract'],
@@ -97,7 +98,7 @@ window.ZoiPopFandom = (function () {
         fan.participation = fan.participation.filter(function (entry) { return entry[0] > day - 14; });
     }
 
-    function preference(fan, item) {
+    function preference(fan, item, pairingInterest) {
         var bias = fan.bias === item.author;
         var topic = item.topic;
         switch (fan.trait) {
@@ -106,7 +107,8 @@ window.ZoiPopFandom = (function () {
         case 'photo': return item.photo || ['photo', 'selfie', 'shoot', 'fashion'].indexOf(topic) >= 0 ? 25 : 1;
         case 'stage': return ['show', 'debutStage', 'dance', 'vocal', 'practice', 'busking', 'comeback', 'record'].indexOf(topic) >= 0 ? 23 : 2;
         case 'merch': return ['goods', 'fansign', 'teaser', 'record'].indexOf(topic) >= 0 ? 22 : 0;
-        default: return (bias ? 7 : 0) + (importance(topic) ? 12 : -10);
+        case 'shipper': return pairingInterest;
+        default: return 0;
         }
     }
 
@@ -253,11 +255,19 @@ window.ZoiPopFandom = (function () {
             state.day = day;
             recruitCredits(day);
             var author = item.author, topic = item.topic, key = author + '/' + item.id, seed = key + '/' + item.ticks;
+            var pairingInterest = -6;
+            if (ids.length > 1) {
+                if (topic === 'unit' || PAIRING_TOPIC.test(item.text + ' ' + item.tags)) {
+                    pairingInterest = 28;
+                } else if (topic === 'members') {
+                    pairingInterest = 20;
+                }
+            }
             var ranked = state.fans.map(function (fan, i) {
                 settle(fan, day);
                 var total = fan.participation.reduce(function (count, entry) { return count + entry[1]; }, 0);
                 var today = fan.participation.find(function (entry) { return entry[0] === day; });
-                var score = preference(fan, item) + (fan.bias === author ? 8 : 0) + Math.floor(fan.loyalty / 10) +
+                var score = preference(fan, item, pairingInterest) + (fan.bias === author ? 8 : 0) + Math.floor(fan.loyalty / 10) +
                     stableNumber(seed + '/' + i) % 29 - total * 5 - (today ? today[1] * 13 : 0);
                 if (!fan.joined) score += Number.isSafeInteger(fan.leftDay) && day - fan.leftDay < 3 ? -1000 : -12;
                 return { index: i, score: score };

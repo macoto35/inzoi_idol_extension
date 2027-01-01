@@ -23,7 +23,7 @@ FAN_LIMIT = 20
 BATCH_LIMIT = 60
 DAILY_LIMIT = 100
 MEMORY_LIMIT = FAN_LIMIT * 10 + BATCH_LIMIT
-TRAITS = {"group", "solo", "photo", "stage", "merch", "quiet"}
+TRAITS = {"group", "solo", "photo", "stage", "merch", "shipper"}
 POSITIONS = {"lead-vocal", "sub-vocal", "lead-dancer", "sub-dancer", "all-rounder", "producer"}
 ROUTES = {"/connect": 2048, "/usage": 2048, "/cancel": 2048, "/generate": 393216}
 TOKEN = secrets.token_urlsafe(18)
@@ -356,7 +356,11 @@ def generate(identifier, language, batch, counts, daily_limit):
         "Express familiarity as casual recognition or a shared interest. Address the assigned reply naturally. "
         "Keep each fan's trait in their voice and subject choice. Group fans follow team dynamics, solo fans "
         "center their favorite, photo fans notice attachments without describing them, stage fans focus on "
-        "performance, merch fans discuss goods, and quiet fans use short, low-key wording. "
+        "performance, and merch fans discuss goods. Idol shippers (shipper) get playfully carried away about "
+        "the chemistry of member pairings or subunits, noticing banter, teamwork, or shared moments shown "
+        "in public posts. They may ask for more content with that pairing. Keep shipping playful and avoid "
+        "suggesting real romance, spreading rumors, or inventing interactions. If no member interaction "
+        "fits the post, react to its actual subject. "
         if "traits" in batch else
         "Each writer is [reaction number, fan ID, reply-to number or 0, event]. Recall relevant memories only. "
         "Connect related posts by different members when appropriate. "
