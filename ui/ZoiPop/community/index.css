@@ -30,8 +30,8 @@
   flex-wrap: wrap;
   gap: 5px;
 }
-.community-filters[hidden], .community-members[hidden], .fan-detail[hidden],
-.fan-profile[hidden], .community-list[hidden], .community-more[hidden] { display: none; }
+.fan-detail[hidden], .fan-profile[hidden], .community-list[hidden],
+.community-more[hidden] { display: none; }
 .community-filter, .fan-detail-back {
   max-width: 100%;
   min-height: 26px;

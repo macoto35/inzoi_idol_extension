@@ -10,6 +10,10 @@ window.mountZoiPopCommunity = function (main, api) {
             '<button type="button" class="community-storage-toggle" aria-expanded="false" aria-controls="community-storage-panel">' + ZoiPopText('저장 관리') + '</button>' +
         '</div>' +
     '</div>' +
+    '<div class="community-filters" style="display:none">' +
+        '<div class="community-views" role="group" aria-label="' + ZoiPopText('게시글 보기') + '"></div>' +
+        '<div class="community-members" role="group" aria-label="' + ZoiPopText('멤버별 게시글') + '"></div>' +
+    '</div>' +
     '<section id="community-storage-panel" class="community-storage" style="display:none">' +
         '<dl class="storage-measurements">' +
             '<dt>' + ZoiPopText('ZoiPop 전체 저장') + '</dt><dd class="storage-total"></dd>' +
@@ -58,10 +62,6 @@ window.mountZoiPopCommunity = function (main, api) {
         '<span class="timeline-progress" role="status"></span>' +
         '<button type="button" class="timeline-cancel community-ai-action">' + ZoiPopText('생성 취소') + '</button>' +
     '</article>' +
-    '<div class="community-filters" hidden>' +
-        '<div class="community-members" role="group" aria-label="' + ZoiPopText('멤버별 게시글') + '"></div>' +
-        '<div class="community-views" role="group" aria-label="' + ZoiPopText('게시글 보기') + '"></div>' +
-    '</div>' +
     '<section class="fan-detail" hidden>' +
         '<button type="button" class="fan-detail-back">' + ZoiPopText('게시글 목록으로') + '</button>' +
         '<h3 class="fan-detail-name"></h3>' +
@@ -158,7 +158,8 @@ window.mountZoiPopCommunity = function (main, api) {
         feedView = view;
         memberFilter = member;
         feedLimit = LIMIT;
-        render(notice);
+        if (loading && now == null) updateFilters();
+        else render(notice);
     }
 
     list.id = 'community-post-list';
@@ -178,8 +179,9 @@ window.mountZoiPopCommunity = function (main, api) {
     });
 
     function updateFilters() {
-        filters.hidden = !current || !!profile;
-        if (filters.hidden) return;
+        var visible = !!current && !profile;
+        filters.style.display = visible ? 'flex' : 'none';
+        if (!visible) return;
         var team = api.activeTeam;
         var ids = members(current, team);
         var names = team && team.memberNames || {};
@@ -193,7 +195,6 @@ window.mountZoiPopCommunity = function (main, api) {
                 buttonIn(memberButtons, labels[i], String(id), function () { selectView(feedView, id); });
             });
         }
-        memberButtons.hidden = ids.length < 2;
         memberButtons.querySelectorAll('button').forEach(function (button) {
             button.setAttribute('aria-pressed', String(button.getAttribute('data-value') ===
                 (memberFilter === null ? '' : String(memberFilter))));
@@ -908,7 +909,8 @@ window.mountZoiPopCommunity = function (main, api) {
         if (timeline) timeline.loading();
         var request = version;
         loading = true;
-        filters.hidden = detail.hidden = list.hidden = morePosts.hidden = true;
+        filters.style.display = 'none';
+        detail.hidden = list.hidden = morePosts.hidden = true;
         now = null;
         setStatus(ZoiPopText('팬들의 글을 불러오는 중…'));
         await api.refresh(entityId);
@@ -922,6 +924,7 @@ window.mountZoiPopCommunity = function (main, api) {
             main.scrollTop = 0;
         }
         current = id;
+        updateFilters();
         storageTools.markActive(api.activeTeam);
         if (timeline) timeline.bind(id);
         rows = [];
@@ -974,7 +977,8 @@ window.mountZoiPopCommunity = function (main, api) {
         viewScope = null;
         resetView();
         rows = [];
-        filters.hidden = detail.hidden = morePosts.hidden = true;
+        filters.style.display = 'none';
+        detail.hidden = morePosts.hidden = true;
         list.innerHTML = '';
         if (window.ZoiPopFandom) window.ZoiPopFandom.migrate(state, storageTools.bytes);
         if (restore) restore(state);
@@ -999,7 +1003,8 @@ window.mountZoiPopCommunity = function (main, api) {
                 current = now = null;
                 profile = null;
                 rows = [];
-                filters.hidden = detail.hidden = list.hidden = morePosts.hidden = true;
+                filters.style.display = 'none';
+                detail.hidden = list.hidden = morePosts.hidden = true;
                 list.textContent = '';
                 setStatus(ZoiPopText('팬들의 글을 불러오는 중…'));
             }
